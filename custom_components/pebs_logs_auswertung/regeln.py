@@ -849,9 +849,9 @@ def _treffer(regel: Regel, e: Eintrag, g: dict[str, str], umfeld: Umfeld, voll: 
             g[neu] = g[alt]
 
     if regel.id == "start_wartet":
-        ziel = NACH_ID["langsam_start"]
-        namen = sorted(set(_WARTET.findall(g.get("liste", ""))))
-        return [Treffer(ziel, n, n) for n in namen]
+        # Beim Start warten oft Dutzende Integrationen aufeinander – das allein ist kein Befund. Gezählt wird nur für
+        # die Log-Flut; wer wirklich lange braucht, zeigen die gemessenen Startzeiten (Reiter „Tempo“).
+        return []
 
     if regel.id in ("anmeldung", "ssh_anmeldung"):
         ip = g.get("ip") or g.get("host") or ""

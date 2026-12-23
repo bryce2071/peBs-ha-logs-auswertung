@@ -57,6 +57,10 @@ def test_beispiele_ohne_zugangsdaten_und_hoechstens_drei() -> None:
     assert "abc123geheim" not in str(f) and "hunter2" not in str(f) and "token=***" in f["beispiele"][0]["text"]
     assert a.saeubern("https://nutzer:geheim@example.org/x") == "https://***@example.org/x"
     assert a.saeubern("Schlüssel " + "A1b2" * 12) == "Schlüssel ***"
+    lang = "sensor.wallbox_garage_gesamte_geladene_energie_seit_dem_letzten_start"
+    assert a.saeubern(f"Error adding entity {lang}") == f"Error adding entity {lang}"
+    assert a.saeubern("POST /api/webhook/abcDEF123-xyz ok") == "POST /api/webhook/*** ok"
+    assert a.saeubern("eyJhbGciOiJI.eyJpc3MiOiJhYmMi.c2lnbmF0dXJl") == "***"
 
 
 def test_zugriffe_von_aussen_und_gehaeuft() -> None:
@@ -116,6 +120,14 @@ def test_startzeiten() -> None:
     for i in range(15):
         a.startzeiten(d, {"zha": 1.0}, b.T0 + i, UTC)
     assert len(d["starts"]) == a.STARTS_MAX
+
+
+def test_langsamer_start_nur_einmal_je_integration() -> None:
+    d = a.leer()
+    nimm(d, b.LANGSAM_START)
+    assert list(hinweise(d)) == ["langsam_start:zha"]
+    a.startzeiten(d, {"zha": 42.0}, b.T0, UTC)
+    assert list(hinweise(d)) == ["start_langsam:zha"]
 
 
 def test_erledigt_kommt_wieder_ignoriert_nicht() -> None:

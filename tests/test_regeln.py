@@ -72,10 +72,8 @@ def test_anmeldung_liest_adresse_ziel_und_programm() -> None:
     assert eins(b.SSH).werte == {"ip": "203.0.113.44", "dienst": "SSH"}
 
 
-def test_warten_beim_start_gibt_einen_treffer_je_integration() -> None:
-    treffer = r.einordnen(b.START_WARTET, UMFELD)
-    assert [t.schluessel for t in treffer] == ["withings", "workday", "zha"]
-    assert {t.regel.id for t in treffer} == {"langsam_start"}
+def test_warten_beim_start_ist_kein_befund() -> None:
+    assert r.einordnen(b.START_WARTET, UMFELD) == []
 
 
 def test_nur_flut_ohne_fund() -> None:

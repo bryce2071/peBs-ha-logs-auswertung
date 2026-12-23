@@ -4,7 +4,7 @@
  * und Namen), Änderungen über die Dienste der Integration. Diagramme: eigenes SVG mit Tooltip und Tabellenansicht.
  * Optionen: tab (Start-Reiter: hinweise, sicherheit, tempo, flut), titel.
  */
-const VERSION = "1.0.0";
+const VERSION = "1.0.1";
 const DOMAIN = "pebs_logs_auswertung";
 const HERKUNFT = "peBs Logs-Auswertung";
 const STATUS_SENSOR = "sensor.pebs_logs_status";
@@ -2668,6 +2668,7 @@ class PebsLogsAuswertungKarte extends HTMLElement {
       "<b>Was hier passiert:</b> Die Integration liest mit, was Home Assistant als Warnung oder Fehler ins Log schreibt, und holt regelmäßig die Journale von System, Supervisor und Apps. Daraus werden Hinweise: abgewiesene Anmeldungen, Bremsen und Blockaden, Verbindungsprobleme, Fehler in Automationen, Datenbank, Hardware und alles, was vor einem Update zu tun ist.",
       "<b>Ein Hinweis je Ursache</b> – nicht je Logzeile. Dieselbe Meldung hundertmal ergibt einen Hinweis mit Zähler, Verlauf der letzten 14 Tage und Beispielen. Steht 14 Tage nichts mehr dazu im Log, verschwindet er von selbst.",
       "<b>Hinweise abhaken:</b> wie „Zu tun“ im peBs Assistenten – links der Kreis (erledigt), darunter die Auswahl mit „zu prüfen“, „zu klären“, „wartet auf Antwort“, „später …“ und den Abschlüssen. <b>„Erledigt“ und „nichts zu tun“</b> gelten für das, was bisher im Log stand: Tritt es danach wieder auf, kommt der Hinweis zurück („wieder da“). <b>„Ignoriert“ und „nein – mache ich nicht“</b> bleiben abgeschlossen, egal wie oft es wieder auftritt.",
+      "<b>Beim ersten Einrichten</b> wird einmal nachgelesen, was Home Assistant vorher schon als Warnung oder Fehler ins Journal geschrieben hat – so stehen z. B. abgewiesene Anmeldungen der letzten Stunden gleich da. Danach wird laufend mitgeschrieben.",
       "<b>Nur lesen:</b> Es werden keine Zugangsdaten gebraucht, nichts gesperrt, nichts gelöscht und nichts neu gestartet. Was zu tun ist, steht als Schritte am Hinweis.",
       "<b>Nur für Administratoren:</b> Logs enthalten Adressen und Namen. Die Sensoren zeigen deshalb nur Zahlen; Beispiele aus dem Log stehen nur in dieser Karte. Passwörter, Schlüssel und lange Zeichenketten werden in Beispielen unkenntlich gemacht.",
       "<b>Keine Handy-Meldungen:</b> Alles steht hier zum Nachlesen. Wer doch eine Meldung möchte, nimmt den Sensor „Offene Hinweise“ in einer eigenen Automation.",

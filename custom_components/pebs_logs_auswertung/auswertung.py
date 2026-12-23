@@ -53,7 +53,10 @@ STUFE_RANG = {"warnung": 0, "pruefen": 1, "info": 2}
 _GEHEIM = (
     (re.compile(r"(?i)\b(pass(?:wor[dt])?|passwd|pwd|token|secret|api[_-]?key|apikey|authorization|bearer|"
                 r"access[_-]?key|client[_-]?secret|cookie)\b(\s*[=:]\s*|\s+)(\"[^\"]*\"|'[^']*'|\S+)"), r"\1\2***"),
-    (re.compile(r"\b[A-Za-z0-9_\-]{40,}\b"), "***"),
+    (re.compile(r"\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]{8,}"), "***"),  # Zugangsschlüssel (JWT)
+    (re.compile(r"(?i)(/api/webhook/|/private_|/mcp/|/secret/)[\w\-.~%]+"), r"\1***"),
+    # lange Zeichenketten mit Buchstaben und Ziffern, aber ohne Unterstriche (Entitäten und Dateinamen bleiben lesbar)
+    (re.compile(r"\b(?=[A-Za-z0-9\-]*[0-9])(?=[A-Za-z0-9\-]*[A-Za-z])[A-Za-z0-9\-]{32,}\b"), "***"),
     (re.compile(r"(?i)(https?://)[^/\s:@]+:[^/\s@]+@"), r"\1***@"),
 )
 
@@ -261,6 +264,9 @@ def hinweise_bilden(daten: dict[str, Any], jetzt: float, tz: tzinfo | None, ha_v
             f["hinweis"] = False
         if not f.get("hinweis"):
             continue
+        if regel.id == "langsam_start" and (daten["funde"].get(fund_id(NACH_ID["start_langsam"], f["schluessel"]))
+                                            or {}).get("hinweis"):
+            continue  # dieselbe Integration steht schon mit ihrer gemessenen Startzeit da
         stufe = regel.stufe
         if regel.warn_ab and im_fenster >= regel.warn_ab:
             stufe = "warnung"

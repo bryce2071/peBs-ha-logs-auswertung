@@ -24,6 +24,7 @@ from .const import (
     CONF_APPS,
     CONF_INTERVALL,
     CONF_SYSTEM,
+    CORE_EINMAL,
     DOMAIN,
     LEEREN_S,
     LOGGER_NAME,
@@ -38,6 +39,7 @@ from .const import (
     VERBUND_ZENTRALE,
     VERSION,
     ZEILEN_APP,
+    ZEILEN_CORE,
     ZEILEN_SUPERVISOR,
     ZEILEN_SYSTEM,
 )
@@ -85,6 +87,7 @@ class LogsAuswertung:
         self._abmelden: list[CALLBACK_TYPE] = []
         self._holt = False
         self._start_ab: CALLBACK_TYPE | None = None
+        self._beginn = time.time()
         self._proben: dict[str, list[str]] = {}
 
     # ------------------------------------------------------------ Grundlagen
@@ -128,7 +131,10 @@ class LogsAuswertung:
         merker = self.hass.data.setdefault(DOMAIN, {})
         jetzt = time.time()
         self._umfeld_bilden()
-        if not merker.get("uebernommen"):
+        self._beginn = jetzt
+        # Beim allerersten Lauf mit Supervisor wird stattdessen einmal das Journal von Home Assistant nachgelesen
+        erstlauf = quellen.vorhanden(self.hass) and not self.daten["marken"].get(CORE_EINMAL)
+        if not merker.get("uebernommen") and not erstlauf:
             # einmal je Lauf von Home Assistant: was vor dem Mitschreiben schon im Protokoll stand
             merker["uebernommen"] = True
             alt = self.hass.data.get("system_log")
@@ -239,6 +245,7 @@ class LogsAuswertung:
         if not quellen.vorhanden(self.hass):
             stand["hinweis"] = "Ohne Supervisor gibt es nur das Protokoll von Home Assistant selbst."
             return
+        await self._core_einmal()
         self.apps = await quellen.apps(self.hass) or self.apps
         self._umfeld_bilden()
         liste: list[tuple[str, str, str, str, int, bool]] = []
@@ -263,8 +270,29 @@ class LogsAuswertung:
             stand[kennung] = {"name": name, "art": "Journal", "ok": True, "zeilen": len(roh), "gelesen": len(alle),
                               "neu": len(frisch)}
             self._proben[kennung] = [auswertung.saeubern(x, 200) for x in roh[-2:]]
-        for alt in [k for k in marken if k not in {x[0] for x in liste}]:
+        for alt in [k for k in marken if k != CORE_EINMAL and k not in {x[0] for x in liste}]:
             marken.pop(alt)
+
+    async def _core_einmal(self) -> None:
+        """Nur beim allerersten Lauf: was Home Assistant vor dem Einrichten schon als Warnung oder Fehler ins Journal
+        geschrieben hat (z. B. abgewiesene Anmeldungen von gestern) – danach wird laufend mitgeschrieben."""
+        marken = self.daten["marken"]
+        if marken.get(CORE_EINMAL):
+            return
+        text = await quellen.journal(self.hass, "/core/logs", ZEILEN_CORE, False)
+        if text is None:
+            return
+        n = 0
+        for z in zeilen.lesen(text, "supervisor"):
+            if z.zeit < self._beginn and z.stufe in ("WARNING", "ERROR", "CRITICAL") and z.name:
+                kopf, _, rest = z.text.partition("\n")
+                ausnahme = rest.strip().splitlines()[-1][:500] if rest.strip() else ""
+                auswertung.aufnehmen(self.daten, Eintrag(z.zeit, "core", z.stufe, z.name, kopf if ausnahme else z.text,
+                                                         ausnahme), self.umfeld, self.tz)
+                n += 1
+        self._proben["core"] = [auswertung.saeubern(x, 200) for x in text.splitlines()[:2]]
+        marken[CORE_EINMAL] = {"zeit": self._beginn, "n": n}
+        self.status["quellen"]["core"]["nachgelesen"] = n
 
     # ------------------------------------------------------------ Ergebnis für Karte und Sensoren
 
