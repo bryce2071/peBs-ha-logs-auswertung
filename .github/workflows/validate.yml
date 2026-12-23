@@ -30,9 +30,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - run: pip install pytest pyyaml pypdf reportlab
+      - run: pip install pytest pyyaml
       - run: python -m pytest -q tests
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - run: node --check custom_components/pebs_kk_leistungen/frontend/pebs-kk-leistungen-karte.js
+      - run: node --check custom_components/pebs_logs_auswertung/frontend/pebs-logs-auswertung-karte.js
