@@ -1,0 +1,118 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "peBs Logs-Auswertung",
+        "description": "Durchsucht die Logs nach Angriffsversuchen, Bremsen, Blockaden und Fehlern und zeigt Hinweise zum Abhaken. Es werden keine Zugangsdaten gebraucht und nichts am System verändert.",
+        "data": {
+          "system_logs": "Journal des Systems lesen",
+          "app_logs": "Journale der Apps lesen",
+          "intervall_minuten": "Journale lesen alle"
+        },
+        "data_description": {
+          "system_logs": "Kernel und Systemdienste: Unterspannung, voller Arbeitsspeicher, Datenträger, USB-Abbrüche, Netzwerk. Nur mit Home Assistant OS oder Supervised.",
+          "app_logs": "Die Journale der laufenden Apps: abgewiesene Anmeldungen am Terminal und am MQTT-Broker, Fehler der Apps.",
+          "intervall_minuten": "Das Protokoll von Home Assistant selbst wird laufend mitgeschrieben; hier geht es um die Journale von System, Supervisor und Apps."
+        }
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "peBs Logs-Auswertung ist schon eingerichtet."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "peBs Logs-Auswertung",
+        "description": "Welche Journale gelesen werden und wie oft.",
+        "data": {
+          "system_logs": "Journal des Systems lesen",
+          "app_logs": "Journale der Apps lesen",
+          "intervall_minuten": "Journale lesen alle"
+        },
+        "data_description": {
+          "system_logs": "Kernel und Systemdienste: Unterspannung, voller Arbeitsspeicher, Datenträger, USB-Abbrüche, Netzwerk.",
+          "app_logs": "Die Journale der laufenden Apps: abgewiesene Anmeldungen am Terminal und am MQTT-Broker, Fehler der Apps.",
+          "intervall_minuten": "Das Protokoll von Home Assistant selbst wird laufend mitgeschrieben; hier geht es um die Journale von System, Supervisor und Apps."
+        }
+      }
+    }
+  },
+  "selector": {
+    "hinweis_status": {
+      "options": {
+        "offen": "offen",
+        "zu_pruefen": "zu prüfen",
+        "zu_klaeren": "zu klären",
+        "wartet": "wartet auf Antwort",
+        "spaeter": "später",
+        "erledigt": "erledigt",
+        "hat_sich_erledigt": "nichts zu tun",
+        "abgelehnt": "nein – mache ich nicht",
+        "ignoriert": "ignoriert"
+      }
+    }
+  },
+  "services": {
+    "auswerten": {
+      "name": "Logs jetzt auswerten",
+      "description": "Liest die Journale von System, Supervisor und Apps sofort und bildet die Hinweise neu."
+    },
+    "daten": {
+      "name": "Auswertung abrufen",
+      "description": "Gibt die ganze Auswertung zurück: Hinweise, abgewiesene Zugriffe, Startzeiten und wer am meisten ins Log schreibt."
+    },
+    "diagnose": {
+      "name": "Diagnose",
+      "description": "Für die Fehlersuche: welche Journale gelesen wurden und wie viele Zeilen erkannt wurden."
+    },
+    "hinweis_antwort": {
+      "name": "Hinweis abhaken",
+      "description": "Setzt den Zustand eines Hinweises, wie bei Zu tun im peBs Assistenten. Offen nimmt die Antwort zurück.",
+      "fields": {
+        "id": {
+          "name": "Hinweis",
+          "description": "Kennung des Hinweises aus der Auswertung."
+        },
+        "status": {
+          "name": "Zustand",
+          "description": "Erledigt und nichts zu tun gelten für das, was bisher im Log stand: Tritt es wieder auf, kommt der Hinweis zurück. Ignoriert und nein bleiben abgeschlossen."
+        },
+        "spaeter": {
+          "name": "Später am",
+          "description": "Nur für später: der Tag, an dem der Hinweis wiederkommt."
+        }
+      }
+    },
+    "eintrag_erledigt": {
+      "name": "Eintrag abhaken (peBs Assistent)",
+      "description": "Für den peBs Assistenten: hakt einen Hinweis ab, wenn du das in einer Rückfrage so gesagt hast, oder nimmt das zurück.",
+      "fields": {
+        "ziel": {
+          "name": "Ziel",
+          "description": "hinweis: gefolgt von der Kennung des Hinweises."
+        },
+        "auftrag": {
+          "name": "Auftrag",
+          "description": "Kennung des Auftrags im peBs Assistenten."
+        },
+        "grund": {
+          "name": "Grund",
+          "description": "Deine Antwort, die zum Abhaken geführt hat."
+        },
+        "antwort": {
+          "name": "Antwort",
+          "description": "Die Antwort des Assistenten dazu."
+        },
+        "rueckgaengig": {
+          "name": "Rückgängig",
+          "description": "Das Abhaken zurücknehmen."
+        },
+        "ziele": {
+          "name": "Ziele",
+          "description": "Beim Rückgängigmachen: alle damals abgehakten Einträge."
+        }
+      }
+    }
+  }
+}

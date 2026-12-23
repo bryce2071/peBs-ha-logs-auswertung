@@ -1,0 +1,118 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "peBs Logs-Auswertung",
+        "description": "Searches the logs for attack attempts, slowdowns, blocking calls and errors and shows them as hints you can tick off. No credentials are needed and nothing on the system is changed.",
+        "data": {
+          "system_logs": "Read the system journal",
+          "app_logs": "Read the app journals",
+          "intervall_minuten": "Read journals every"
+        },
+        "data_description": {
+          "system_logs": "Kernel and system services: undervoltage, out of memory, storage, USB disconnects, network. Home Assistant OS or Supervised only.",
+          "app_logs": "Journals of the running apps: rejected logins at the terminal and the MQTT broker, app errors.",
+          "intervall_minuten": "The Home Assistant log itself is followed continuously; this is about the journals of system, Supervisor and apps."
+        }
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "peBs Logs-Auswertung is already set up."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "peBs Logs-Auswertung",
+        "description": "Which journals are read and how often.",
+        "data": {
+          "system_logs": "Read the system journal",
+          "app_logs": "Read the app journals",
+          "intervall_minuten": "Read journals every"
+        },
+        "data_description": {
+          "system_logs": "Kernel and system services: undervoltage, out of memory, storage, USB disconnects, network.",
+          "app_logs": "Journals of the running apps: rejected logins at the terminal and the MQTT broker, app errors.",
+          "intervall_minuten": "The Home Assistant log itself is followed continuously; this is about the journals of system, Supervisor and apps."
+        }
+      }
+    }
+  },
+  "selector": {
+    "hinweis_status": {
+      "options": {
+        "offen": "open",
+        "zu_pruefen": "to check",
+        "zu_klaeren": "to clarify",
+        "wartet": "waiting for a reply",
+        "spaeter": "later",
+        "erledigt": "done",
+        "hat_sich_erledigt": "nothing to do",
+        "abgelehnt": "no – I will not do this",
+        "ignoriert": "ignored"
+      }
+    }
+  },
+  "services": {
+    "auswerten": {
+      "name": "Analyse logs now",
+      "description": "Reads the journals of system, Supervisor and apps right away and rebuilds the hints."
+    },
+    "daten": {
+      "name": "Get analysis",
+      "description": "Returns the whole analysis: hints, rejected requests, startup times and who writes most to the log."
+    },
+    "diagnose": {
+      "name": "Diagnostics",
+      "description": "For troubleshooting: which journals were read and how many lines were recognised."
+    },
+    "hinweis_antwort": {
+      "name": "Tick off hint",
+      "description": "Sets the state of a hint, like To do in peBs Assistent. Open takes the answer back.",
+      "fields": {
+        "id": {
+          "name": "Hint",
+          "description": "Id of the hint from the analysis."
+        },
+        "status": {
+          "name": "State",
+          "description": "Done and nothing to do cover what was in the log so far: if it happens again, the hint returns. Ignored and no stay closed."
+        },
+        "spaeter": {
+          "name": "Later on",
+          "description": "Only for later: the day the hint comes back."
+        }
+      }
+    },
+    "eintrag_erledigt": {
+      "name": "Tick off entry (peBs Assistent)",
+      "description": "For peBs Assistent: ticks off a hint when you said so in a follow-up question, or takes that back.",
+      "fields": {
+        "ziel": {
+          "name": "Target",
+          "description": "hinweis: followed by the id of the hint."
+        },
+        "auftrag": {
+          "name": "Job",
+          "description": "Id of the job in peBs Assistent."
+        },
+        "grund": {
+          "name": "Reason",
+          "description": "Your answer that led to ticking it off."
+        },
+        "antwort": {
+          "name": "Answer",
+          "description": "The assistant's answer."
+        },
+        "rueckgaengig": {
+          "name": "Undo",
+          "description": "Take the tick back."
+        },
+        "ziele": {
+          "name": "Targets",
+          "description": "When undoing: all entries ticked off back then."
+        }
+      }
+    }
+  }
+}

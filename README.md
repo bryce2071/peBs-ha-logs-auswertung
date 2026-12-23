@@ -1,0 +1,62 @@
+# peBs Logs-Auswertung
+
+Durchsucht die Logs von Home Assistant nach **Angriffsversuchen, Bremsen, Blockaden und Fehlern** und zeigt das
+Ergebnis als Hinweise zum Abhaken – ein Hinweis je Ursache, nicht je Logzeile.
+
+Die Integration liest nur. Sie braucht keine Zugangsdaten, sperrt nichts, löscht nichts und startet nichts neu.
+
+## Was ausgewertet wird
+
+| Bereich | Beispiele |
+| --- | --- |
+| **Sicherheit** | abgewiesene Anmeldungen und Anfragen je Adresse (von außen / aus dem Heimnetz), gehäufte Versuche einer Adresse, gesperrte Adressen, falsche Anmeldungen am Terminal (SSH) und am MQTT-Broker, fehlende automatische Sperre, Administratoren ohne zweiten Faktor |
+| **Bremsen & Blockaden** | blockierende Aufrufe in der Ereignisschleife, langsame Abfragen und Zustände, langsamer Start (mit Startzeiten je Integration), übersprungene Läufe von Automationen („Already running“) |
+| **Verbindungen** | Geräte und Dienste, die oft nicht erreichbar sind, abgelaufene Zugangsdaten, Abfragegrenzen (429) |
+| **Automationen & Vorlagen** | Fehler in Automationen und Skripten, fehlende Entitäten, Fehler in Vorlagen, fehlgeschlagene Aktionen und Benachrichtigungen |
+| **Integrationen** | fehlgeschlagene Einrichtung, Entitäten, die nicht angelegt werden, Fehler im Hintergrund |
+| **Datenbank & Statistik** | Rückstau des Recorders, zu große Attribute, rückwärts laufende Zähler, ungültige Einheiten |
+| **System & Hardware** | Unterspannung, voller Arbeitsspeicher, Datenträgerfehler, USB-Abbrüche, Temperatur, abgestürzte Apps |
+| **Vor dem nächsten Update** | alles, was laut Log „in Home Assistant 20xx.x nicht mehr funktioniert“ – mit der Zahl der Monate bis dahin |
+| **Dashboards & Karten** | Fehler eigener Karten im Browser |
+
+Dazu die **Log-Flut**: wer am meisten ins Log schreibt, je Tag und je Quelle.
+
+## Quellen
+
+- **Home Assistant**: Die Integration schreibt mit, sobald etwas als Warnung oder Fehler ins Log geht.
+- **System, Supervisor und Apps** (nur mit Supervisor): Das Ende der Journale wird regelmäßig gelesen – über den
+  Zugang, den Home Assistant zum Supervisor ohnehin hat.
+
+## Karte
+
+`type: custom:pebs-logs-auswertung-karte` – wird von der Integration ausgeliefert und auf allen Dashboards geladen.
+
+Reiter: **Hinweise** · **Sicherheit** · **Tempo** · **Log-Flut**. Optionen: `tab` (Start-Reiter: `hinweise`,
+`sicherheit`, `tempo`, `flut`) und `titel`.
+
+Hinweise haben dieselben Zustände wie „Zu tun“ im peBs Assistenten. „Erledigt“ und „nichts zu tun“ gelten für das,
+was bisher im Log stand: Tritt es wieder auf, kommt der Hinweis zurück. „Ignoriert“ und „nein – mache ich nicht“
+bleiben abgeschlossen. Steht 14 Tage nichts mehr dazu im Log, verschwindet ein Hinweis von selbst.
+
+## Datenschutz
+
+Logs enthalten Adressen und Namen. Karte und Dienste sind deshalb **nur für Administratoren**; die Sensoren zeigen
+nur Zahlen. In Beispielen aus dem Log werden Passwörter, Schlüssel und lange Zeichenketten unkenntlich gemacht.
+Gespeichert wird im Konfigurationsordner (`.storage`), höchstens 30 Tage zurück. Nichts verlässt Home Assistant.
+
+## Entitäten
+
+- `sensor.pebs_logs_offene_hinweise` – Zahl der offenen Hinweise (Attribute: Warnungen, zu prüfen, zur Info)
+- `sensor.pebs_logs_abgewiesene_anmeldungen` – abgewiesene Anmeldungen heute
+- `sensor.pebs_logs_warnungen_fehler` – Warnungen und Fehler heute
+- `sensor.pebs_logs_status` – bereit / holt
+- `button.pebs_logs_auswerten` – Journale jetzt lesen
+
+## Dienste
+
+`auswerten`, `daten`, `diagnose`, `hinweis_antwort`, `eintrag_erledigt` (für den peBs Assistenten).
+
+## Einrichten
+
+Über den Marketplace bzw. HACS als benutzerdefiniertes Repository (Integration) hinzufügen, Home Assistant neu
+starten, dann unter Einstellungen → Geräte & Dienste „peBs Logs-Auswertung“ hinzufügen.

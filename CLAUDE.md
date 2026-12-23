@@ -1,0 +1,16 @@
+# peBs Logs-Auswertung – Hinweise für die Arbeit am Repo
+
+- **Version** steht dreimal und muss gleich sein: `manifest.json`, `const.py` (`VERSION`), Karte (`const VERSION`).
+  Ein Push auf `main` mit neuer Version erzeugt Tag und Release von selbst (`.github/workflows/release.yml`).
+  Commit-Betreff: `x.y.z: Was ist neu`, darunter auf Deutsch, was sich für den Nutzer ändert. Nie von Hand taggen.
+- **Öffentliches Repo:** keine echten Adressen, Namen, Hostnamen oder Logzeilen aus einem echten System. In Tests
+  nur Adressen aus 203.0.113.x / 198.51.100.x bzw. 192.168.1.x (`tests/test_paket.py` prüft das).
+- **Reine Logik ohne Home Assistant** in `regeln.py`, `zeilen.py`, `auswertung.py`, `hinweise.py` – mit Tests
+  (`python -m pytest tests`). Home Assistant nur in `koordinator.py`, `sammler.py`, `quellen.py`, `__init__.py`.
+- **Neue Regel:** in `regeln.py` anlegen (Reihenfolge = Rang, die erste passende gewinnt), mit Erklärung `text`
+  und Schritten `tun`; eine Beispielzeile in `tests/beispiele.py` und eine Zeile in `tests/test_regeln.py`.
+- **Nur lesen:** Die Integration verändert nichts am System. `sammler.emit` läuft im schreibenden Programmteil und
+  darf nichts Teures tun und nie selbst ins Log schreiben.
+- **Karte:** Die Blöcke „gleich in allen peBs-Karten“ (PebsPosition … PebsVerbund) unverändert lassen. Neue
+  Funktionen in der Karte als zugeklappte Erklärung (`_hilfe`) auf dem betroffenen Reiter beschreiben.
+- Hinweise abhaken wie „Zu tun“ im peBs Assistenten; Zustände in `hinweise.py`, Karte und `services.yaml` gleich.

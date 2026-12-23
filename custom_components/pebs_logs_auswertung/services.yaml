@@ -1,0 +1,56 @@
+auswerten:
+
+daten:
+
+diagnose:
+
+hinweis_antwort:
+  fields:
+    id:
+      required: true
+      example: verbindung:tuya_local
+      selector:
+        text:
+    status:
+      required: true
+      selector:
+        select:
+          translation_key: hinweis_status
+          options:
+            - offen
+            - zu_pruefen
+            - zu_klaeren
+            - wartet
+            - spaeter
+            - erledigt
+            - hat_sich_erledigt
+            - abgelehnt
+            - ignoriert
+    spaeter:
+      selector:
+        date:
+
+eintrag_erledigt:
+  fields:
+    ziel:
+      required: true
+      example: hinweis:verbindung:tuya_local
+      selector:
+        text:
+    auftrag:
+      selector:
+        text:
+    grund:
+      selector:
+        text:
+          multiline: true
+    antwort:
+      selector:
+        text:
+          multiline: true
+    rueckgaengig:
+      selector:
+        boolean:
+    ziele:
+      selector:
+        object:
