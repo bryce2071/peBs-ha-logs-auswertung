@@ -44,7 +44,7 @@ from .const import (
     ZEILEN_SYSTEM,
 )
 from .regeln import BEREICHE, Eintrag, Umfeld
-from .sammler import Sammler, aus_systemlog
+from .sammler import Sammler, aus_journal, aus_systemlog
 
 _LOGGER = logging.getLogger(LOGGER_NAME + ".koordinator")
 
@@ -285,10 +285,7 @@ class LogsAuswertung:
         n = 0
         for z in zeilen.lesen(text, "supervisor"):
             if z.zeit < self._beginn and z.stufe in ("WARNING", "ERROR", "CRITICAL") and z.name:
-                kopf, _, rest = z.text.partition("\n")
-                ausnahme = rest.strip().splitlines()[-1][:500] if rest.strip() else ""
-                auswertung.aufnehmen(self.daten, Eintrag(z.zeit, "core", z.stufe, z.name, kopf if ausnahme else z.text,
-                                                         ausnahme), self.umfeld, self.tz)
+                auswertung.aufnehmen(self.daten, aus_journal(z.zeit, z.stufe, z.name, z.text), self.umfeld, self.tz)
                 n += 1
         self._proben["core"] = [auswertung.saeubern(x, 200) for x in text.splitlines()[:2]]
         marken[CORE_EINMAL] = {"zeit": self._beginn, "n": n}

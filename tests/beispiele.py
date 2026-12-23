@@ -31,6 +31,10 @@ BLOCKIERT_ALT = core("homeassistant.util.loop",
                      "/config/custom_components/anders/api.py, line 12: f = open(p) inside the event loop; This is "
                      "causing stability issues. Please create a bug report at https://example.org")
 LANGSAM_START = core("homeassistant.setup", "Setup of zha is taking over 10 seconds.")
+LANGSAM_PLATTFORM = core("homeassistant.components.sensor", "Setup of sensor platform fritz is taking over 10 seconds.")
+NICHT_GEPRUEFT = core("homeassistant.loader",
+                      "We found a custom integration beispiel which has not been tested by Home Assistant. This "
+                      "component might cause stability problems, be sure to disable it if you experience issues")
 START_WARTET = core("homeassistant.bootstrap",
                     "Waiting for integrations to complete setup: {('workday', '01ABC'): 1062269.27, "
                     "('zha', '01DEF'): 1062278.01, ('withings', '01GHI'): 1062280.11}")

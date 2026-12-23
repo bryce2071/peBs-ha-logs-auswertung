@@ -8,6 +8,7 @@ gesammelt einmal je Minute.
 from __future__ import annotations
 
 import logging
+import re
 from collections import deque
 from typing import Any
 
@@ -64,3 +65,21 @@ def aus_systemlog(eintraege: list[dict[str, Any]], vor: float) -> list[tuple[Ein
         except (TypeError, ValueError, IndexError):
             continue
     return aus
+
+
+_DATEI = re.compile(r'File "([^"]*(?:custom_components|homeassistant/components)/[^"]+)"')
+
+
+def aus_journal(zeit: float, stufe: str, name: str, text: str) -> Eintrag:
+    """Ein Eintrag aus dem Journal von Home Assistant: erste Zeile = Meldung, darunter der Fehlerverlauf.
+
+    Meldungen aus dem Browser (Karten) bleiben ganz – dort steht die betroffene Datei in den Folgezeilen. Sonst wird
+    aus dem Fehlerverlauf die letzte Zeile (die Ausnahme) und die letzte Datei einer Integration genommen.
+    """
+    kopf, _, rest = text.partition("\n")
+    rest = rest.strip()
+    if not rest or name.startswith("frontend."):
+        return Eintrag(zeit, "core", stufe, name, text[:TEXT_MAX])
+    dateien = _DATEI.findall(rest)
+    return Eintrag(zeit, "core", stufe, name, kopf[:TEXT_MAX], rest.splitlines()[-1].strip()[:500],
+                   dateien[-1] if dateien else "")

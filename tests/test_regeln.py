@@ -21,6 +21,7 @@ def eins(e: r.Eintrag) -> r.Treffer:
     (b.BLOCKIERT, "blockiert", "beispiel"),
     (b.BLOCKIERT_ALT, "blockiert", "anders"),
     (b.LANGSAM_START, "langsam_start", "zha"),
+    (b.LANGSAM_PLATTFORM, "langsam_start", "fritz"),
     (b.LANGSAM_ZUSTAND, "langsam_zustand", "beispiel"),
     (b.LANGSAM_ABFRAGE, "langsam_abfrage", "wetterstation"),
     (b.UEBERSPRUNGEN, "uebersprungen", "Licht Esstisch umschalten"),
@@ -77,7 +78,7 @@ def test_warten_beim_start_ist_kein_befund() -> None:
 
 
 def test_nur_flut_ohne_fund() -> None:
-    for zeile in (b.INGRESS, b.SUP_INFO, b.BLUETOOTH, b.APP_INFO, b.EIGENE):
+    for zeile in (b.NICHT_GEPRUEFT, b.INGRESS, b.SUP_INFO, b.BLUETOOTH, b.APP_INFO, b.EIGENE):
         assert r.einordnen(zeile, UMFELD) == []
 
 

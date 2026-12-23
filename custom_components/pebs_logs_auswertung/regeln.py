@@ -449,6 +449,11 @@ REGELN: tuple[Regel, ...] = (
         sammeln=("grund",),
     ),
     Regel(
+        "core_rauschen", "integration", "",
+        _r(r"We found a custom integration \w+ which has not been tested by Home Assistant"),
+        "", quellen=("core",), rauschen=True,
+    ),
+    Regel(
         "supervisor_rauschen", "system", "",
         _r(r"Can't read translations from|Ingress error: Cannot connect to host"),
         "", quellen=("supervisor",), rauschen=True,
@@ -878,6 +883,8 @@ def _treffer(regel: Regel, e: Eintrag, g: dict[str, str], umfeld: Umfeld, voll: 
         integration = _aus_entitaet(g["entity"], umfeld)
     if regel.id == "verbindung" and (m := _ADRESSE.search(voll)) and ip_art(m.group(1)) == "heim":
         g["adresse"] = m.group(1)
+    if regel.id == "langsam_start" and g.get("plattform"):
+        integration = g["plattform"]  # „Setup of sensor platform fritz“ → fritz, nicht „sensor“
     if regel.id == "aktion_fehler" and g.get("dienst"):
         integration = g["dienst"].split(".", 1)[0]
 
