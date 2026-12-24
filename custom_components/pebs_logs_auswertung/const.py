@@ -4,7 +4,7 @@ from __future__ import annotations
 
 DOMAIN = "pebs_logs_auswertung"
 NAME = "peBs Logs-Auswertung"
-VERSION = "1.0.2"
+VERSION = "1.0.3"
 REPO = "https://github.com/bryce2071/peBs-ha-logs-auswertung"
 
 # Karte (wird von der Integration ausgeliefert und auf allen Dashboards geladen)

@@ -14,3 +14,6 @@
 - **Karte:** Die Blöcke „gleich in allen peBs-Karten“ (PebsPosition … PebsVerbund) unverändert lassen. Neue
   Funktionen in der Karte als zugeklappte Erklärung (`_hilfe`) auf dem betroffenen Reiter beschreiben.
 - Hinweise abhaken wie „Zu tun“ im peBs Assistenten; Zustände in `hinweise.py`, Karte und `services.yaml` gleich.
+- `PebsPosition` ab 1.0.3: fängt `wurzel.innerHTML = …` ab und hält die Höhe der Karte, bis die neue `ha-card` ihren
+  Inhalt zeigt (Lit zeichnet erst im nächsten Microtask – vorher rollte die Seite beim Tippen ganz nach oben); beim
+  Tippen gelten zuerst Elemente mit `data-…`/`id`, dann erst Klassen. Gleich in allen peBs-Karten (seit 24.12.2026).
