@@ -31,18 +31,26 @@ Dazu die **Log-Flut**: wer am meisten ins Log schreibt, je Tag und je Quelle.
 
 `type: custom:pebs-logs-auswertung-karte` – wird von der Integration ausgeliefert und auf allen Dashboards geladen.
 
-Reiter: **Hinweise** · **Sicherheit** · **Tempo** · **Log-Flut**. Optionen: `tab` (Start-Reiter: `hinweise`,
-`sicherheit`, `tempo`, `flut`) und `titel`.
+Reiter: **Hinweise** · **Sicherheit** · **Tempo** · **Neustarts** · **Log-Flut**. Optionen: `tab` (Start-Reiter:
+`hinweise`, `sicherheit`, `tempo`, `neustarts`, `flut`) und `titel`.
 
 Hinweise haben dieselben Zustände wie „Zu tun“ im peBs Assistenten. „Erledigt“ und „nichts zu tun“ gelten für das,
 was bisher im Log stand: Tritt es wieder auf, kommt der Hinweis zurück. „Ignoriert“ und „nein – mache ich nicht“
 bleiben abgeschlossen. Steht 14 Tage nichts mehr dazu im Log, verschwindet ein Hinweis von selbst.
 
+## Neustarts
+
+Alle Neustarts als Liste: wann, wie lange (Herunterfahren und Starten getrennt), wodurch und was seitdem neu ist.
+„Normal“ ist der mittlere Wert der letzten 20. Dauert einer mindestens 30 Sekunden und 20 % länger, wird das Log aus
+genau dieser Zeit untersucht: worauf gewartet wurde, welche Integration länger lud als sonst, wer keine Antwort bekam
+und was beim Herunterfahren hing. Mit Supervisor werden ältere Neustarts beim ersten Mal aus dessen Journal
+nachgelesen. Gespeichert bleiben die letzten 300.
+
 ## Datenschutz
 
 Logs enthalten Adressen und Namen. Karte und Dienste sind deshalb **nur für Administratoren**; die Sensoren zeigen
 nur Zahlen. In Beispielen aus dem Log werden Passwörter, Schlüssel und lange Zeichenketten unkenntlich gemacht.
-Gespeichert wird im Konfigurationsordner (`.storage`), höchstens 30 Tage zurück. Nichts verlässt Home Assistant.
+Gespeichert wird im Konfigurationsordner (`.storage`), höchstens 30 Tage zurück (Neustarts: die letzten 300). Nichts verlässt Home Assistant.
 
 ## Entitäten
 

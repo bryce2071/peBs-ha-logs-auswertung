@@ -4,7 +4,7 @@ from __future__ import annotations
 
 DOMAIN = "pebs_logs_auswertung"
 NAME = "peBs Logs-Auswertung"
-VERSION = "1.0.3"
+VERSION = "1.1.0"
 REPO = "https://github.com/bryce2071/peBs-ha-logs-auswertung"
 
 # Karte (wird von der Integration ausgeliefert und auf allen Dashboards geladen)
@@ -30,6 +30,12 @@ ZEILEN_APP = 400
 ZEILEN_CORE = 4000
 CORE_EINMAL = "core_einmal"  # Merker: das Journal von Home Assistant wurde einmal nachgelesen
 ABRUF_ZEIT_S = 30
+# Neustarts: beim ersten Mal weit zurücklesen, danach reicht das Ende der Journale
+NEUSTARTS_EINMAL = "neustarts_einmal"
+NEUSTARTS_VERSUCHE = 3
+ZEILEN_SUPERVISOR_EINMAL = 10000
+ZEILEN_CORE_EINMAL = 20000
+ABRUF_ZEIT_LANG_S = 120
 
 # Einstellungen
 CONF_SYSTEM = "system_logs"

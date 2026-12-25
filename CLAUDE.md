@@ -5,7 +5,8 @@
   Commit-Betreff: `x.y.z: Was ist neu`, darunter auf Deutsch, was sich für den Nutzer ändert. Nie von Hand taggen.
 - **Öffentliches Repo:** keine echten Adressen, Namen, Hostnamen oder Logzeilen aus einem echten System. In Tests
   nur Adressen aus 203.0.113.x / 198.51.100.x bzw. 192.168.1.x (`tests/test_paket.py` prüft das).
-- **Reine Logik ohne Home Assistant** in `regeln.py`, `zeilen.py`, `auswertung.py`, `hinweise.py` – mit Tests
+- **Reine Logik ohne Home Assistant** in `regeln.py`, `zeilen.py`, `auswertung.py`, `hinweise.py`,
+  `neustarts.py` – mit Tests
   (`python -m pytest tests`). Home Assistant nur in `koordinator.py`, `sammler.py`, `quellen.py`, `__init__.py`.
 - **Neue Regel:** in `regeln.py` anlegen (Reihenfolge = Rang, die erste passende gewinnt), mit Erklärung `text`
   und Schritten `tun`; eine Beispielzeile in `tests/beispiele.py` und eine Zeile in `tests/test_regeln.py`.
@@ -17,3 +18,6 @@
 - `PebsPosition` ab 1.0.3: fängt `wurzel.innerHTML = …` ab und hält die Höhe der Karte, bis die neue `ha-card` ihren
   Inhalt zeigt (Lit zeichnet erst im nächsten Microtask – vorher rollte die Seite beim Tippen ganz nach oben); beim
   Tippen gelten zuerst Elemente mit `data-…`/`id`, dann erst Klassen. Gleich in allen peBs-Karten (seit 24.12.2026).
+- **Neustarts** (ab 1.1.0): Zeiten aus dem Journal des Supervisors (`aus_supervisor`), ergänzt um selbst Erlebtes
+  (`_beendet`, `_lauf_ergaenzen`); Kennung ist `hoch` (± 45 s). Die Analyse wird einmal je langsamem Neustart gebildet
+  und gespeichert – ändert sich ihre Logik, bleiben alte Texte stehen.

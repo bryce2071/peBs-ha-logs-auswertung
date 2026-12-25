@@ -9,7 +9,12 @@ from datetime import timedelta
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import EVENT_HOMEASSISTANT_STARTED, __version__ as HA_VERSION
+from homeassistant.const import (
+    EVENT_CALL_SERVICE,
+    EVENT_HOMEASSISTANT_STARTED,
+    EVENT_HOMEASSISTANT_STOP,
+    __version__ as HA_VERSION,
+)
 from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
@@ -19,8 +24,9 @@ from homeassistant.helpers.storage import Store
 from homeassistant.loader import async_get_loaded_integration
 from homeassistant.util import dt as dt_util
 
-from . import auswertung, hinweise, quellen, zeilen
+from . import auswertung, hinweise, neustarts, quellen, zeilen
 from .const import (
+    ABRUF_ZEIT_LANG_S,
     CONF_APPS,
     CONF_INTERVALL,
     CONF_SYSTEM,
@@ -29,6 +35,8 @@ from .const import (
     LEEREN_S,
     LOGGER_NAME,
     NAME,
+    NEUSTARTS_EINMAL,
+    NEUSTARTS_VERSUCHE,
     PUFFER,
     REPO,
     SIGNAL_NEU,
@@ -40,7 +48,9 @@ from .const import (
     VERSION,
     ZEILEN_APP,
     ZEILEN_CORE,
+    ZEILEN_CORE_EINMAL,
     ZEILEN_SUPERVISOR,
+    ZEILEN_SUPERVISOR_EINMAL,
     ZEILEN_SYSTEM,
 )
 from .regeln import BEREICHE, Eintrag, Umfeld
@@ -89,6 +99,10 @@ class LogsAuswertung:
         self._start_ab: CALLBACK_TYPE | None = None
         self._beginn = time.time()
         self._proben: dict[str, list[str]] = {}
+        self.namen: dict[str, str] = {}  # Kennung → Name der geladenen Integrationen
+        self._lauf: dict[str, Any] | None = None  # der gerade erlebte Start, bis er in der Liste steht
+        self._ausloeser: str | None = None
+        self._neustarts_karte: list[dict[str, Any]] = []
 
     # ------------------------------------------------------------ Grundlagen
 
@@ -117,7 +131,9 @@ class LogsAuswertung:
         logger: dict[str, str] = {}
         for domain in {c.split(".")[0] for c in self.hass.config.components}:
             try:
-                for name in async_get_loaded_integration(self.hass, domain).loggers or []:
+                geladen = async_get_loaded_integration(self.hass, domain)
+                self.namen[domain] = geladen.name or domain
+                for name in geladen.loggers or []:
                     logger.setdefault(str(name), domain)
             except Exception:  # noqa: BLE001 – nicht jede Komponente ist eine Integration mit Manifest
                 continue
@@ -149,6 +165,10 @@ class LogsAuswertung:
         self._abmelden.append(async_track_time_interval(self.hass, self._takt, timedelta(seconds=LEEREN_S)))
         minuten = max(5, int(self.opt.get(CONF_INTERVALL) or STANDARD[CONF_INTERVALL]))
         self._abmelden.append(async_track_time_interval(self.hass, self._journale_takt, timedelta(minutes=minuten)))
+        self._abmelden.append(self.hass.bus.async_listen(EVENT_CALL_SERVICE, self._neustart_gewuenscht,
+                                                         event_filter=self._ist_neustart))
+        self._abmelden.append(self.hass.bus.async_listen(EVENT_HOMEASSISTANT_STOP, self._beendet))
+        self._neustarts_zeigen()
         if self.hass.is_running:
             self._abmelden.append(async_call_later(self.hass, 5, self._nach_start))
         else:
@@ -159,7 +179,93 @@ class LogsAuswertung:
     @callback
     def _gestartet(self, _event: Event) -> None:
         self._start_ab = None
+        self._lauf = {"fertig": time.time()}
         self._abmelden.append(async_call_later(self.hass, START_WARTEN_S, self._nach_start))
+
+    # ------------------------------------------------------------ Neustarts
+
+    @staticmethod
+    @callback
+    def _ist_neustart(daten: Any) -> bool:
+        return daten.get("domain") == "homeassistant" and daten.get("service") in ("restart", "stop")
+
+    @callback
+    def _neustart_gewuenscht(self, event: Event) -> None:
+        self._ausloeser = event.context.user_id or ""
+
+    @callback
+    def _beendet(self, _event: Event) -> None:
+        """Home Assistant fährt herunter: Zeitpunkt merken (gespeichert wird mit dem letzten Schreiben)."""
+        self.daten["stopp"] = {"zeit": time.time(), "wer": self._ausloeser}
+        self.speicher.async_delay_save(lambda: self.daten, 0)
+
+    async def _lauf_ergaenzen(self) -> None:
+        """Zum gerade erlebten Start: Beginn, wer ihn ausgelöst hat und welche Versionen seitdem neu sind."""
+        neue = await quellen.versionen(self.hass)
+        alte = self.daten["versionen"]
+        self.daten["versionen"] = neue
+        lauf = self._lauf
+        if lauf is None:
+            return
+        stopp, self.daten["stopp"] = self.daten["stopp"], {}
+        hoch, geraet = await self.hass.async_add_executor_job(quellen.geraet_start)
+        if hoch is None or hoch > lauf["fertig"]:
+            self._lauf = None
+            return
+        beginn = stopp.get("zeit")
+        if beginn is not None and not 0 <= hoch - beginn <= neustarts.BEGINN_MAX_S:
+            beginn = None
+        lauf.update(hoch=hoch, beginn=beginn)
+        if alte:
+            lauf["neu"] = [{"name": name, "von": (alte.get(k) or ["", ""])[1], "auf": v}
+                           for k, (name, v) in sorted(neue.items()) if v and (alte.get(k) or ["", ""])[1] != v]
+        if geraet is not None and hoch - geraet < neustarts.BEGINN_MAX_S:
+            lauf["art"] = "system"
+        elif alte and (alte.get("") or ["", ""])[1] != HA_VERSION:
+            lauf["art"] = "update"
+        else:
+            lauf["art"] = "unerwartet" if beginn is None else "neustart"
+        if beginn is not None and stopp.get("wer"):
+            benutzer = await self.hass.auth.async_get_user(stopp["wer"])
+            if benutzer is not None:
+                lauf["wer"] = "eine App" if benutzer.system_generated else (benutzer.name or "")
+
+    async def _neustarts_lesen(self, supervisor: list[zeilen.Zeile] | None) -> None:
+        """Neue Neustarts eintragen und die langsamen untersuchen. Liest nur, was noch fehlt."""
+        merker = self.daten["marken"].get(NEUSTARTS_EINMAL) or {}
+        erstmals = supervisor is not None and not merker.get("ok") and merker.get("versuche", 0) < NEUSTARTS_VERSUCHE
+        if erstmals:
+            merker = {"versuche": merker.get("versuche", 0) + 1}
+            text = await quellen.journal(self.hass, "/supervisor/logs", ZEILEN_SUPERVISOR_EINMAL, False,
+                                         ABRUF_ZEIT_LANG_S)
+            if text is not None:
+                supervisor = await self.hass.async_add_executor_job(zeilen.lesen, text, "supervisor")
+                merker["ok"] = True
+            self.daten["marken"][NEUSTARTS_EINMAL] = merker
+        for lauf in neustarts.aus_supervisor(supervisor or []):
+            neustarts.aufnehmen(self.daten, lauf)
+        if self._lauf is not None and "hoch" in self._lauf:
+            neustarts.aufnehmen(self.daten, self._lauf)
+            self._lauf = None
+        neustarts.ladezeiten(self.daten)
+        liste = self.daten["neustarts"]
+        offen = [x for x in liste if "analyse" not in x and neustarts.langsam(x, neustarts.normal(liste, x))]
+        if offen:
+            core: list[zeilen.Zeile] = []
+            if quellen.vorhanden(self.hass):
+                text = await quellen.journal(self.hass, "/core/logs", ZEILEN_CORE_EINMAL if erstmals else ZEILEN_CORE,
+                                             False, ABRUF_ZEIT_LANG_S)
+                if text is None:
+                    self._neustarts_zeigen()
+                    return  # beim nächsten Lesen noch einmal
+                core = await self.hass.async_add_executor_job(zeilen.lesen, text, "supervisor")
+            for x in offen:
+                x["analyse"] = neustarts.analysieren(liste, x, core, self.tz, self.namen, self.umfeld.logger)
+        self._neustarts_zeigen()
+
+    @callback
+    def _neustarts_zeigen(self) -> None:
+        self._neustarts_karte = neustarts.fuer_karte(self.daten, self.tz, self.namen)
 
     async def _nach_start(self, _jetzt: Any = None) -> None:
         merker = self.hass.data.setdefault(DOMAIN, {})
@@ -171,6 +277,10 @@ class LogsAuswertung:
                 auswertung.startzeiten(self.daten, dict(async_get_setup_timings(self.hass)), time.time(), self.tz)
             except Exception as err:  # noqa: BLE001
                 _LOGGER.debug("Startzeiten nicht gelesen: %s", err)
+        try:
+            await self._lauf_ergaenzen()
+        except Exception as err:  # noqa: BLE001 – ohne diese Angaben bleibt der Neustart aus dem Journal
+            _LOGGER.debug("Angaben zum Neustart nicht gelesen: %s", err)
         await self.async_auswerten("Start")
 
     async def async_stop(self) -> None:
@@ -244,6 +354,7 @@ class LogsAuswertung:
         stand["core"] = {"name": "Home Assistant", "art": "mitgeschrieben", "ok": True, "gesamt": self.sammler.gesamt}
         if not quellen.vorhanden(self.hass):
             stand["hinweis"] = "Ohne Supervisor gibt es nur das Protokoll von Home Assistant selbst."
+            await self._neustarts_lesen(None)
             return
         await self._core_einmal()
         self.apps = await quellen.apps(self.hass) or self.apps
@@ -257,12 +368,15 @@ class LogsAuswertung:
                 if a.get("laeuft"):
                     liste.append((f"app:{slug}", f"App: {a['name']}", f"/addons/{slug}/logs", "app", ZEILEN_APP, False))
         marken = self.daten["marken"]
+        supervisor: list[zeilen.Zeile] = []
         for kennung, name, pfad, art, anzahl, ausfuehrlich in liste:
             text = await quellen.journal(self.hass, pfad, anzahl, ausfuehrlich)
             if text is None:
                 stand[kennung] = {"name": name, "art": "Journal", "ok": False}
                 continue
             alle = zeilen.lesen(text, art)
+            if kennung == "supervisor":
+                supervisor = alle
             frisch, marken[kennung] = zeilen.neue(alle, marken.get(kennung))
             for z in frisch:
                 auswertung.aufnehmen(self.daten, Eintrag(z.zeit, kennung, z.stufe, z.name, z.text), self.umfeld, self.tz)
@@ -270,8 +384,9 @@ class LogsAuswertung:
             stand[kennung] = {"name": name, "art": "Journal", "ok": True, "zeilen": len(roh), "gelesen": len(alle),
                               "neu": len(frisch)}
             self._proben[kennung] = [auswertung.saeubern(x, 200) for x in roh[-2:]]
-        for alt in [k for k in marken if k != CORE_EINMAL and k not in {x[0] for x in liste}]:
+        for alt in [k for k in marken if k not in (CORE_EINMAL, NEUSTARTS_EINMAL) and k not in {x[0] for x in liste}]:
             marken.pop(alt)
+        await self._neustarts_lesen(supervisor)
 
     async def _core_einmal(self) -> None:
         """Nur beim allerersten Lauf: was Home Assistant vor dem Einrichten schon als Warnung oder Fehler ins Journal
@@ -354,6 +469,7 @@ class LogsAuswertung:
             "arten": arten, "bereiche": [{"id": k, "name": n, "icon": i, "offen": je_bereich.get(k, 0)}
                                          for k, (n, i) in BEREICHE.items()],
             "sicherheit": sicherheit, "starts": auswertung.starts(self.daten, self.tz), "flut": flut,
+            "neustarts": self._neustarts_karte,
             "status": dict(self.status), "einstellungen": dict(self.opt),
         }
         # ändert sich nur, wenn sich für die Karte etwas Sichtbares geändert hat

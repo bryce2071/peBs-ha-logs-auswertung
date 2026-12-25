@@ -2,9 +2,9 @@
  * Wird von der Integration ausgeliefert und auf allen Dashboards geladen: type: custom:pebs-logs-auswertung-karte
  * Daten kommen über den Websocket-Befehl pebs_logs_auswertung/daten (nur Administratoren – Logs enthalten Adressen
  * und Namen), Änderungen über die Dienste der Integration. Diagramme: eigenes SVG mit Tooltip und Tabellenansicht.
- * Optionen: tab (Start-Reiter: hinweise, sicherheit, tempo, flut), titel.
+ * Optionen: tab (Start-Reiter: hinweise, sicherheit, tempo, neustarts, flut), titel.
  */
-const VERSION = "1.0.3";
+const VERSION = "1.1.0";
 const DOMAIN = "pebs_logs_auswertung";
 const HERKUNFT = "peBs Logs-Auswertung";
 const STATUS_SENSOR = "sensor.pebs_logs_status";
@@ -16,7 +16,7 @@ const FARBEN = {
 const STATUS = { gut: "#0aac23", warnung: "#fbb315", ernst: "#f18a59", kritisch: "#dc3c3d" };
 const TABS = [
   ["hinweise", "Hinweise", "mdi:clipboard-alert-outline"], ["sicherheit", "Sicherheit", "mdi:shield-lock-outline"],
-  ["tempo", "Tempo", "mdi:speedometer-slow"], ["flut", "Log-Flut", "mdi:waves-arrow-up"],
+  ["tempo", "Tempo", "mdi:speedometer-slow"], ["neustarts", "Neustarts", "mdi:restart"], ["flut", "Log-Flut", "mdi:waves-arrow-up"],
 ];
 const ART_NAME = { warnung: "Warnung", pruefen: "zu prüfen", info: "zur Info" };
 const WERT_NAME = { entity: "Betroffen", adresse: "Adresse", aufruf: "Aufruf", browser: "Browser", fehler: "Fehler", code: "Fehlercode", einheit: "Einheit", grund: "Grund", plattform: "Plattform", prozess: "Prozess", url: "Ziel", agent: "Programm", was: "Was" };
@@ -32,6 +32,14 @@ const zeitpunkt = (iso) => (iso ? `${String(iso).slice(8, 10)}.${String(iso).sli
 const tagKurz = (iso) => `${String(iso).slice(8, 10)}.${String(iso).slice(5, 7)}.`;
 const mz = (n, eins, viele) => `${fmtZahl(n, 0)} ${Number(n) === 1 ? eins : viele}`;
 const sek = (x) => `${fmtZahl(x, 1)} s`;
+const minuten = (s) => (s === null || s === undefined ? "–" : `${Math.floor(Math.round(s) / 60)}:${String(Math.round(s) % 60).padStart(2, "0")}`);
+// Neustarts: Art → [Name, Symbol]
+const NEUSTART_ART = {
+  neustart: ["Neustart", "mdi:restart"], update: ["Update von Home Assistant", "mdi:package-up"],
+  system: ["Ganzes Gerät gestartet", "mdi:power"], unerwartet: ["Unerwartet – ohne Herunterfahren", "mdi:flash-alert-outline"],
+  abgebrochen: ["Start abgebrochen", "mdi:close-octagon-outline"],
+};
+const NEUSTARTS_SEITE = 20;
 // Hinweise abhaken – dieselben Zustände wie „Zu tun“ im peBs Assistenten (gleiche Schlüssel und Texte).
 // Abgeschlossen sind erledigt und die drei ohne Tun (nichts zu tun, nein – mache ich nicht, ignoriert); „später“ stellt
 // einen Hinweis bis zu einem Tag zurück.
@@ -2540,6 +2548,9 @@ class PebsLogsAuswertungKarte extends HTMLElement {
     this._hDetails = new Set(); // Hinweise mit aufgeklappten Beispielen aus dem Log
     this._hSpaeter = null; // { id, tag, vorher } – offenes Formular „Wann soll der Hinweis wiederkommen?“
     this._hZurueck = null; // was „Rückgängig“ in der Meldung zurücksetzt
+    this._nAuf = new Set(); // Reiter Neustarts: aufgeklappte Einträge
+    this._nNurLangsam = false;
+    this._nAnzahl = NEUSTARTS_SEITE;
     this._aenderung = null;
   }
 
@@ -2759,6 +2770,13 @@ class PebsLogsAuswertungKarte extends HTMLElement {
         if (r.text) this._meldung(r.text);
         return true;
       });
+    }
+    if (a && a.startsWith("n-")) {
+      if (a === "n-auf") { const k = el.dataset.id; if (this._nAuf.has(k)) this._nAuf.delete(k); else this._nAuf.add(k); }
+      if (a === "n-filter") { this._nNurLangsam = el.dataset.wert === "langsam"; this._nAnzahl = NEUSTARTS_SEITE; }
+      if (a === "n-mehr") this._nAnzahl += NEUSTARTS_SEITE;
+      this._render();
+      return undefined;
     }
     if (a === "gehe") { this._tab = el.dataset.ziel; this._bereich = ""; this._render(); PebsPosition.zeigen(this.shadowRoot.querySelector(".tabs")); }
     return undefined;
@@ -3118,6 +3136,84 @@ class PebsLogsAuswertungKarte extends HTMLElement {
       ])}`;
   }
 
+  // ------------------------------------------------------------------ Reiter: Neustarts
+
+  _tab_neustarts() {
+    const alle = this._d.neustarts || [];
+    const hilfe = this._hilfe("neustarts", "Erklärung: So funktioniert die Neustart-Liste", [
+      "<b>Jeder Neustart</b> steht von selbst in der Liste – egal ob von Hand, nach einem Update, durch eine App oder nach einem Absturz. Gespeichert bleiben die letzten 300.",
+      "<b>Dauer:</b> vom Beginn des Herunterfahrens, bis Home Assistant alles geladen hat. Der Balken trennt <b>Herunterfahren</b> und <b>Starten</b>. Fehlt das Herunterfahren (Absturz, Stromausfall), zählt nur das Starten.",
+      "<b>Normal</b> ist der mittlere Wert der letzten 20 Neustarts davor. <b>Langsam</b> heißt: mindestens 30 Sekunden und 20 % länger als normal.",
+      "<b>Analyse:</b> Bei langsamen Neustarts wird das Log aus genau dieser Zeit durchsucht: Worauf wurde gewartet? Welche Integration lud länger als sonst? Wer bekam keine Antwort? <b>„belegt“</b> ist gemessen oder steht so im Log, <b>„Vermutung“</b> ist ein Rückschluss.",
+      "<b>Eintrag antippen</b> zeigt beide Zeiten im Vergleich, die langsamsten Integrationen, was seit dem letzten Start neu ist und die passenden Zeilen aus dem Log.",
+      "<b>Zeitpunkt:</b> Ein neuer Neustart erscheint etwa zwei Minuten, nachdem Home Assistant wieder läuft. Ältere Neustarts werden beim ersten Mal nachgelesen, so weit das Journal des Supervisors reicht – ohne Ladezeiten und ohne „neu seit dem letzten Start“.",
+    ]);
+    if (!alle.length) return `<div class="willkommen"><ha-icon icon="mdi:restart"></ha-icon><h3>Noch kein Neustart erfasst</h3><p>Der nächste Neustart steht hier etwa zwei Minuten, nachdem Home Assistant wieder läuft.</p></div>${hilfe}`;
+    const letzter = alle[0];
+    const heute = tagIso(new Date());
+    const woche = tagPlus(-6);
+    const langsame = alle.filter((n) => n.langsam);
+    const diff = letzter.normal ? letzter.dauer - letzter.normal.dauer : 0;
+    const kacheln = `<div class="kacheln">
+      ${this._kachel("Letzter Neustart", `${minuten(letzter.dauer)} <small>min</small>`, `${esc(zeitpunkt(letzter.zeit))}${letzter.normal ? ` · ${letzter.langsam ? `${minuten(diff)} länger als normal` : "normal"}` : ""}`, letzter.langsam ? "mdi:timer-alert-outline" : "mdi:timer-check-outline")}
+      ${this._kachel("Normal sind", letzter.normal ? `${minuten(letzter.normal.dauer)} <small>min</small>` : "–", letzter.normal ? "mittlerer Wert" : "erst ab 4 Neustarts", "mdi:timer-outline")}
+      ${this._kachel("Neustarts heute", fmtZahl(alle.filter((n) => n.zeit.slice(0, 10) === heute).length, 0), `7 Tage: ${fmtZahl(alle.filter((n) => n.zeit.slice(0, 10) >= woche).length, 0)}`, "mdi:restart")}
+      ${this._kachel("Langsame", fmtZahl(langsame.length, 0), `von ${fmtZahl(alle.length, 0)} in der Liste`, "mdi:tortoise")}
+    </div>`;
+    const f = this._farben;
+    const bild = alle.slice(0, this._w < 500 ? 20 : 40).reverse();
+    const diagramm = alle.length > 1 ? this._karte("Dauer der letzten Neustarts", `${this._legende([["Herunterfahren", f[3]], ["Starten", f[0]]])}${this._saeulen({ labels: bild.map((n) => tagKurz(n.zeit)), reihen: [{ name: "Starten", farbe: f[0], werte: bild.map((n) => n.starten) }, { name: "Herunterfahren", farbe: f[3], werte: bild.map((n) => n.beenden || 0) }], fmt: minuten, hoehe: 180 })}`, "in Minuten · rechts ist der neueste") : "";
+    const liste = this._nNurLangsam ? langsame : alle;
+    const zeigen = liste.slice(0, this._nAnzahl);
+    const max = Math.max(...alle.map((n) => n.dauer), 1);
+    let tag = "";
+    const zeilen = zeigen.map((n) => {
+      const t = n.zeit.slice(0, 10);
+      const kopf = t === tag ? "" : `<h4 class="n-tag">${t === heute ? "Heute" : t === tagPlus(-1) ? "Gestern" : ""}${t === heute || t === tagPlus(-1) ? ", " : ""}${esc(tagText(t))}</h4>`;
+      tag = t;
+      return kopf + this._neustart(n, max);
+    }).join("");
+    const wahl = `<div class="bereich-wahl"><button class="pchip ${this._nNurLangsam ? "" : "an"}" data-aktion="n-filter" data-wert="alle">Alle <span class="zahl">${alle.length}</span></button><button class="pchip ${this._nNurLangsam ? "an" : ""}" data-aktion="n-filter" data-wert="langsam"><ha-icon icon="mdi:tortoise"></ha-icon>Nur langsame <span class="zahl">${langsame.length}</span></button></div>`;
+    return `${kacheln}${diagramm}<h3>Alle Neustarts</h3>${wahl}${zeilen || `<div class="leer klein">Kein Neustart war langsamer als sonst 👍</div>`}
+      ${liste.length > zeigen.length ? `<button class="aufklapp fuss-knopf grau" data-aktion="n-mehr"><span>${mz(Math.min(NEUSTARTS_SEITE, liste.length - zeigen.length), "weiteren", "weitere")} zeigen</span><ha-icon icon="mdi:chevron-down"></ha-icon></button>` : ""}
+      ${hilfe}`;
+  }
+
+  /* Ein Neustart: Uhrzeit, Dauer, Balken und – wenn langsam – die vermutete Ursache; aufgeklappt alle Einzelheiten. */
+  _neustart(n, max) {
+    const f = this._farben;
+    const k = n.fertig;
+    const auf = this._nAuf.has(k);
+    const [artName, artIcon] = NEUSTART_ART[n.art] || NEUSTART_ART.neustart;
+    const breit = (s) => `${Math.max(0, (s / max) * 100).toFixed(1)}%`;
+    const mehr = n.normal ? n.dauer - n.normal.dauer : 0;
+    const stand = n.art === "abgebrochen" ? this._status("kritisch", "abgebrochen", "mdi:close") : n.langsam ? this._status("pruefen", `${minuten(mehr)} länger`, "mdi:tortoise") : n.normal ? this._status("gut", "normal", "mdi:check") : "";
+    const neu = n.neu || [];
+    const unter = [n.art !== "neustart" ? artName : "", n.wer ? `ausgelöst von ${n.wer}` : "", neu.length ? `neu: ${neu.slice(0, 2).map((x) => `${x.name} ${x.auf}`).join(", ")}${neu.length > 2 ? ` und ${neu.length - 2} weitere` : ""}` : ""].filter(Boolean).join(" · ");
+    return `<div class="neustart${n.langsam ? " langsam" : ""}${n.art === "abgebrochen" || n.art === "unerwartet" ? " kritisch" : ""}">
+      <div class="n-kopf" data-aktion="n-auf" data-id="${esc(k)}" tabindex="0" role="button" aria-expanded="${auf}">
+        <ha-icon class="n-art" icon="${artIcon}" title="${esc(artName)}"></ha-icon>
+        <div class="n-mitte"><div class="n-zeile"><b>${esc(n.zeit.slice(11, 16))} Uhr</b><span class="n-dauer">${minuten(n.dauer)} min</span>${stand}</div>
+          <div class="n-balken"><i style="width:${breit(n.beenden || 0)};background:${f[3]}"></i><i style="width:${breit(n.starten)};background:${f[0]}"></i></div>
+          ${n.analyse ? `<div class="n-grund"><ha-icon icon="mdi:lightbulb-on-outline"></ha-icon><span>${esc(n.analyse.kurz)}</span></div>` : ""}
+          ${unter ? `<div class="klein">${esc(unter)}</div>` : ""}</div>
+        <ha-icon class="n-pfeil" icon="mdi:chevron-${auf ? "up" : "down"}"></ha-icon></div>
+      ${auf ? this._neustartDetails(n) : ""}</div>`;
+  }
+
+  _neustartDetails(n) {
+    const f = this._farben;
+    const phase = (name, icon, farbe, wert, soll) => `<div class="n-phase" style="--f:${farbe}"><ha-icon icon="${icon}"></ha-icon><div><div class="klein">${name}</div><b>${wert === null ? "nicht erfasst" : `${minuten(wert)} min`}</b>${soll ? `<div class="klein">normal ${minuten(soll)}</div>` : ""}</div></div>`;
+    const a = n.analyse;
+    const punkte = a ? `<div class="h-teil"><div class="h-teil-kopf"><ha-icon icon="mdi:stethoscope"></ha-icon>Warum hat es länger gedauert?</div>${(a.punkte || []).map((p) => `<div class="n-punkt"><ha-icon icon="${esc(p.icon)}"></ha-icon><div><b>${esc(p.titel)}</b> <span class="chip ${p.sicher ? "gut" : ""}">${p.sicher ? "belegt" : "Vermutung"}</span><div class="n-text">${esc(p.text)}</div></div></div>`).join("") || `<div class="n-text">${esc(a.kurz)}</div>`}</div>` : "";
+    const laden = n.laden?.length ? `<div class="h-teil"><div class="h-teil-kopf"><ha-icon icon="mdi:puzzle-outline"></ha-icon>Am längsten geladen</div>${this._balken(n.laden.map(([name, s]) => ({ name, wert: s })), { fmt: sek, nameBreite: 150, breite: this._w - 24 })}</div>` : "";
+    const neu = n.neu?.length ? `<div class="h-teil"><div class="h-teil-kopf"><ha-icon icon="mdi:package-up"></ha-icon>Neu seit dem Start davor</div><div class="chips">${n.neu.map((x) => `<span class="chip breit-chip">${esc(x.name)} ${x.von ? `${esc(x.von)} → ` : ""}${esc(x.auf)}</span>`).join("")}</div></div>` : "";
+    const log = a?.log?.length ? `<details class="tabelle"><summary>Zeilen aus dem Log (${a.log.length})</summary>${a.log.map((z) => `<div class="h-log"><span class="t-datum">${esc(String(z.zeit).slice(11, 19))}</span><pre>${esc(z.text)}</pre></div>`).join("")}</details>` : "";
+    return `<div class="n-details"><div class="n-phasen">${phase("Herunterfahren", "mdi:power-sleep", f[3], n.beenden, n.beenden === null ? 0 : n.normal?.beenden)}${phase("Starten", "mdi:rocket-launch-outline", f[0], n.starten, n.normal?.starten)}</div>
+      ${n.anfang_fehlt && n.beenden === null ? `<div class="klein">Der Beginn stand nicht mehr im Journal – gezählt ist nur das Starten.</div>` : ""}
+      ${punkte}${neu}${laden}${log}<div class="klein n-fertig">Fertig um ${esc(n.fertig.slice(11, 19))} Uhr</div></div>`;
+  }
+
   // ------------------------------------------------------------------ Reiter: Log-Flut
 
   _tab_flut() {
@@ -3253,6 +3349,21 @@ class PebsLogsAuswertungKarte extends HTMLElement {
       .aufklapp .ek-schalter ha-icon { --mdc-icon-size: 18px; color: var(--akzent); }
       .aufklapp.fuss-knopf { width: 100%; box-sizing: border-box; justify-content: flex-end; gap: 2px; margin: 8px 0 14px; padding: 6px 10px; border-radius: 8px; background: color-mix(in srgb, var(--ink) ${dunkel ? 10 : 6}%, transparent); color: var(--ink2); font-size: 12px; font-weight: 600; text-align: right; }
       .aufklapp.fuss-knopf ha-icon { --mdc-icon-size: 18px; color: var(--ink2); flex: none; }
+      .n-tag { color: var(--ink2); margin: 14px 0 4px; }
+      .neustart { border: 1px solid var(--rand); border-left: 3px solid ${STATUS.gut}; border-radius: 10px; margin: 6px 0; }
+      .neustart.langsam { border-left-color: ${STATUS.ernst}; background: color-mix(in srgb, ${STATUS.ernst} 7%, transparent); } .neustart.kritisch { border-left-color: ${STATUS.kritisch}; }
+      .n-kopf { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; cursor: pointer; }
+      .n-art { --mdc-icon-size: 20px; color: var(--ink2); flex: none; } .n-pfeil { --mdc-icon-size: 20px; color: var(--ink2); flex: none; }
+      .n-mitte { flex: 1; min-width: 0; } .n-zeile { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+      .n-dauer { font-variant-numeric: tabular-nums; font-size: 15px; font-weight: 600; }
+      .n-balken { display: flex; gap: 2px; height: 6px; margin: 6px 0 4px; } .n-balken i { display: block; border-radius: 3px; }
+      .n-grund { display: flex; gap: 5px; font-size: 13px; line-height: 1.4; margin: 4px 0 2px; } .n-grund ha-icon { --mdc-icon-size: 16px; color: ${STATUS.ernst}; flex: none; margin-top: 1px; } .n-grund span { min-width: 0; overflow-wrap: anywhere; }
+      .n-details { border-top: 1px solid var(--rand); padding: 8px 12px 10px; }
+      .n-phasen { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+      .n-phase { display: flex; gap: 8px; align-items: flex-start; border-radius: 10px; padding: 8px; background: color-mix(in srgb, var(--f) 12%, transparent); } .n-phase ha-icon { --mdc-icon-size: 20px; color: var(--f); flex: none; } .n-phase b { font-size: 16px; font-variant-numeric: tabular-nums; }
+      .n-punkt { display: flex; gap: 8px; align-items: flex-start; padding: 8px 0; border-bottom: 1px solid var(--rand); } .n-punkt > ha-icon { --mdc-icon-size: 20px; color: ${STATUS.ernst}; flex: none; }
+      .n-text { font-size: 13px; line-height: 1.45; color: var(--ink2); margin-top: 2px; overflow-wrap: anywhere; } .n-fertig { margin-top: 8px; }
+      .k-wert small { font-size: 13px; }
       .diagramm { display: block; max-width: 100%; overflow: visible; }
       .diagramm text { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
       .diagramm [tabindex]:focus { outline: none; } .diagramm rect[data-tip]:hover, .diagramm rect[data-tip]:focus { fill: var(--wash); }
@@ -3291,6 +3402,6 @@ class PebsLogsAuswertungKarte extends HTMLElement {
 if (!customElements.get("pebs-logs-auswertung-karte")) {
   customElements.define("pebs-logs-auswertung-karte", PebsLogsAuswertungKarte);
   window.customCards = window.customCards || [];
-  window.customCards.push({ type: "pebs-logs-auswertung-karte", name: "peBs Logs-Auswertung", description: "Logs nach Angriffsversuchen, Bremsen, Blockaden und Fehlern durchsucht – als Hinweise zum Abhaken, mit Sicherheit, Tempo und Log-Flut", preview: false });
+  window.customCards.push({ type: "pebs-logs-auswertung-karte", name: "peBs Logs-Auswertung", description: "Logs nach Angriffsversuchen, Bremsen, Blockaden und Fehlern durchsucht – als Hinweise zum Abhaken, mit Sicherheit, Tempo, Neustarts und Log-Flut", preview: false });
   console.info(`%c peBs Logs-Auswertung %c ${VERSION} `, "background:#257de0;color:#fff;border-radius:3px 0 0 3px", "background:#191919;color:#fff;border-radius:0 3px 3px 0");
 }

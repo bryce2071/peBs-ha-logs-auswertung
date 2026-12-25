@@ -8,6 +8,8 @@ als JSON speichern lässt:
 - ``ips``: abgewiesene Zugriffe je Adresse.
 - ``flut``: je Tag und Quelle [Warnungen, Fehler, Sonstiges].
 - ``starts``: die Dauer der Integrationen bei den letzten Starts von Home Assistant.
+- ``neustarts``: alle Neustarts mit Dauer und Analyse (siehe neustarts.py), ``stopp``: wann zuletzt beendet wurde,
+  ``versionen``: Versionen beim letzten Start (was ist seitdem neu?).
 - ``antworten``: Zustand der Hinweise (siehe hinweise.py), ``marken``: bis wohin die Journale gelesen sind.
 
 Ein Fund wird zum Hinweis, sobald er im Fenster seiner Regel oft genug vorkam. Der Hinweis verschwindet von selbst,
@@ -62,7 +64,8 @@ _GEHEIM = (
 
 
 def leer() -> dict[str, Any]:
-    return {"funde": {}, "ips": {}, "flut": {}, "starts": [], "antworten": {}, "marken": {}}
+    return {"funde": {}, "ips": {}, "flut": {}, "starts": [], "antworten": {}, "marken": {}, "neustarts": [],
+            "stopp": {}, "versionen": {}}
 
 
 def ergaenzen(daten: dict[str, Any] | None) -> dict[str, Any]:
