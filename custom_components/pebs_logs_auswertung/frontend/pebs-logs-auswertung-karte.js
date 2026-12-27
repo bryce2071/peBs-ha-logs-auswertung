@@ -4,7 +4,7 @@
  * und Namen), Änderungen über die Dienste der Integration. Diagramme: eigenes SVG mit Tooltip und Tabellenansicht.
  * Optionen: tab (Start-Reiter: hinweise, sicherheit, tempo, neustarts, flut), titel.
  */
-const VERSION = "1.2.0";
+const VERSION = "1.2.1";
 const DOMAIN = "pebs_logs_auswertung";
 const HERKUNFT = "peBs Logs-Auswertung";
 const STATUS_SENSOR = "sensor.pebs_logs_status";
@@ -2747,6 +2747,7 @@ class PebsLogsAuswertungKarte extends HTMLElement {
 
   _hilfeAllgemein() {
     return this._hilfe("allgemein", "Wichtig zu wissen", [
+      "<b>Claude antworten:</b> Hast du Claude über „Claude fragen“ zu einem Eintrag gefragt, steht unter der letzten Antwort <b>Antworten</b>. Das Feld öffnet sich genau dort; deine Antwort geht als weitere Frage zum selben Eintrag, und Claude sieht dazu seine Antwort davor.",
       "<b>Zuletzt aktualisiert (neu in 1.2):</b> Beim ⟳ steht immer mit Datum und Uhrzeit, wann die Daten zuletzt geholt wurden. Drückst du darauf, dreht es sich, bis es fertig ist – danach steht dort die neue Zeit.",
       "<b>Was hier passiert:</b> Die Integration liest mit, was Home Assistant als Warnung oder Fehler ins Log schreibt, und holt regelmäßig die Journale von System, Supervisor und Apps. Daraus werden Hinweise: abgewiesene Anmeldungen, Bremsen und Blockaden, Verbindungsprobleme, Fehler in Automationen, Datenbank, Hardware und alles, was vor einem Update zu tun ist.",
       "<b>Ein Hinweis je Ursache</b> – nicht je Logzeile. Dieselbe Meldung hundertmal ergibt einen Hinweis mit Zähler, Verlauf der letzten 14 Tage und Beispielen. Steht 14 Tage nichts mehr dazu im Log, verschwindet er von selbst.",

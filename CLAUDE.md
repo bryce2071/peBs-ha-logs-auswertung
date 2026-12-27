@@ -102,3 +102,13 @@ Durchsucht die Logs von Home Assistant nach Angriffsversuchen, Bremsen, Blockade
   „heute“ oder „vor 5 Min.“. `zeit` ist der letzte gelungene Abruf der Integration; lädt der Knopf nur die Ansicht neu,
   der Zeitpunkt dieses Ladens. Nach dem Aktualisieren muss dort die neue Zeit stehen.
 - `pebsStand` steht direkt hinter `PebsAktualisieren` und ist in allen peBs-Karten gleich.
+
+## „Antworten“ im Baustein „Weitergeben“ (gemeinsamer Baustein, von Anfang an; Erklärung in der Karte ab 1.2.1)
+
+- Wunsch des Nutzers (20.12.2026): direkt unter Claudes Antwort antworten können, ohne woandershin zu springen.
+- Unter der letzten beantworteten Rückfrage aus „Claude fragen“ steht „Antworten“ – das Feld öffnet sich genau dort
+  (`fragenFormular(karte, k, auf)`), gesendet über `pebs_assistent.frage` mit `antwort_auf`; Claude sieht dabei Frage
+  und Antwort davor. Erklärung zugeklappt in der Hilfe („Claude antworten“). Abhaken durch Claude: diese
+  Karte gibt bei offenen Einträgen `erledigen` (domain, ziel, was) mit, der peBs Assistent ruft danach
+  `eintrag_erledigt` auf (ab Assistent 1.68.0). Den Baustein in allen peBs-Karten gleich halten (Vorlage: eine
+  aktuelle Karte, z. B. peBs Kontoauszüge).
