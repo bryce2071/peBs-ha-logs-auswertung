@@ -26,3 +26,11 @@
 
 - Jeder Knopf, der Zeilen nachlädt („Weitere zeigen“, „Alle … zeigen“), bekommt das Attribut `data-pebs-weiter` (bei
   Umschaltern nur zugeklappt). `PebsPosition` hält dann fest, was über dem Knopf steht; die neuen Zeilen wachsen nach unten.
+
+## Zahlen im Menü: Schalter je Bereich (seit 27.12.2026)
+
+- Die Schalter stecken nicht in dieser Integration, sondern in „peBs Menü-Zahlen“ ab 2.1.0
+  (`www/peBs-menue-zahlen/peBs-menue-zahlen.js` in Home Assistant, Eintrag `pebs-logs-auswertung-karte` in `KARTEN`).
+- Sie brauchen von hier: das Attribut `bereiche` (Name → offen) an `sensor.pebs_logs_offene_hinweise`, die Knöpfe
+  `.pchip[data-bereich="…"]` mit `.zahl` und den Reiter `.tab[data-tab="hinweise"]` mit `.zahl`.
+- Neuer oder umbenannter Bereich in `BEREICHE` (`regeln.py`): dort in `KARTEN` ebenfalls eintragen.
