@@ -68,3 +68,14 @@ Gespeichert wird im Konfigurationsordner (`.storage`), höchstens 30 Tage zurüc
 
 Über den Marketplace bzw. HACS als benutzerdefiniertes Repository (Integration) hinzufügen, Home Assistant neu
 starten, dann unter Einstellungen → Geräte & Dienste „peBs Logs-Auswertung“ hinzufügen.
+
+## Lizenz
+
+MIT – siehe [LICENSE](LICENSE).
+
+## Haftungsausschluss
+
+Privates Hobbyprojekt – kostenlos und ohne Gewähr. Die Nutzung erfolgt auf eigene Gefahr; prüfe Ergebnisse und
+Einstellungen selbst, bevor du dich darauf verlässt.
+
+*Private hobby project, provided free of charge and without any warranty – use at your own risk.*
