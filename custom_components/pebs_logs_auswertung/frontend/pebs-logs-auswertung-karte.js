@@ -4,7 +4,7 @@
  * und Namen), Änderungen über die Dienste der Integration. Diagramme: eigenes SVG mit Tooltip und Tabellenansicht.
  * Optionen: tab (Start-Reiter: hinweise, sicherheit, tempo, neustarts, flut), titel.
  */
-const VERSION = "1.1.1";
+const VERSION = "1.2.0";
 const DOMAIN = "pebs_logs_auswertung";
 const HERKUNFT = "peBs Logs-Auswertung";
 const STATUS_SENSOR = "sensor.pebs_logs_status";
@@ -912,6 +912,16 @@ PebsAktualisieren.STIL = `
     .pebs-ak-laeuft::after, .pebs-ak-laeuft.pebs-ak-rund, .pebs-ak-ok .pebs-ak-ikon, .pebs-ak-fehler { animation:none; }
   }
 `;
+
+// ------------------------------------------------------------------ Zeile „Zuletzt aktualisiert“ (gleich in allen peBs-Karten)
+// Steht neben jedem Aktualisieren-Knopf: immer mit Datum und Uhrzeit, z. B. „Zuletzt aktualisiert: 27.12.2026, 17:13 Uhr“.
+// zeit: ISO-Text, Millisekunden oder leer (dann „noch nie“). Reiner Text ohne HTML.
+const pebsStand = (zeit) => {
+  const d = new Date(typeof zeit === "string" ? zeit.trim().replace(/^(\d{4}-\d{2}-\d{2}) (?=\d)/, "$1T") : zeit || NaN);
+  if (Number.isNaN(d.getTime())) return "Zuletzt aktualisiert: noch nie";
+  const z = (n) => String(n).padStart(2, "0");
+  return `Zuletzt aktualisiert: ${z(d.getDate())}.${z(d.getMonth() + 1)}.${d.getFullYear()}, ${z(d.getHours())}:${z(d.getMinutes())} Uhr`;
+};
 // ------------------------------------------------------------------ Ende „Animierter Aktualisieren-Knopf“
 
 // ------------------------------------------------------------------ ✕ zum Leeren (gleich in allen peBs-Karten)
@@ -2701,7 +2711,7 @@ class PebsLogsAuswertungKarte extends HTMLElement {
       <ha-card>
         <div class="kopf">
           <div class="kopf-text"><div class="titel">${esc(this._config?.titel || "Logs-Auswertung")}</div>
-            <div class="unter">${zustand === "holt" ? "liest die Journale …" : `Stand ${esc(zeitpunkt(d?.stand))}`}${gelesen ? ` · ${mz(gelesen, "Quelle", "Quellen")} gelesen` : ""}</div></div>
+            <div class="unter">${zustand === "holt" ? "liest die Journale …" : pebsStand(d?.stand)}${gelesen ? ` · ${mz(gelesen, "Quelle", "Quellen")} gelesen` : ""}</div></div>
           <div class="knoepfe">
             <button class="knopf" data-aktion="aktualisieren" data-pebs-ak${zustand === "holt" ? '="laeuft"' : ""} title="Journale von System, Supervisor und Apps jetzt lesen und neu auswerten"><ha-icon icon="mdi:refresh"></ha-icon><span class="breit">Aktualisieren</span></button>
           </div>
@@ -2737,6 +2747,7 @@ class PebsLogsAuswertungKarte extends HTMLElement {
 
   _hilfeAllgemein() {
     return this._hilfe("allgemein", "Wichtig zu wissen", [
+      "<b>Zuletzt aktualisiert (neu in 1.2):</b> Beim ⟳ steht immer mit Datum und Uhrzeit, wann die Daten zuletzt geholt wurden. Drückst du darauf, dreht es sich, bis es fertig ist – danach steht dort die neue Zeit.",
       "<b>Was hier passiert:</b> Die Integration liest mit, was Home Assistant als Warnung oder Fehler ins Log schreibt, und holt regelmäßig die Journale von System, Supervisor und Apps. Daraus werden Hinweise: abgewiesene Anmeldungen, Bremsen und Blockaden, Verbindungsprobleme, Fehler in Automationen, Datenbank, Hardware und alles, was vor einem Update zu tun ist.",
       "<b>Ein Hinweis je Ursache</b> – nicht je Logzeile. Dieselbe Meldung hundertmal ergibt einen Hinweis mit Zähler, Verlauf der letzten 14 Tage und Beispielen. Steht 14 Tage nichts mehr dazu im Log, verschwindet er von selbst.",
       "<b>Hinweise abhaken:</b> wie „Zu tun“ im peBs Assistenten – links der Kreis (erledigt), darunter die Auswahl mit „zu prüfen“, „zu klären“, „wartet auf Antwort“, „später …“ und den Abschlüssen. <b>„Erledigt“ und „nichts zu tun“</b> gelten für das, was bisher im Log stand: Tritt es danach wieder auf, kommt der Hinweis zurück („wieder da“). <b>„Ignoriert“ und „nein – mache ich nicht“</b> bleiben abgeschlossen, egal wie oft es wieder auftritt.",
