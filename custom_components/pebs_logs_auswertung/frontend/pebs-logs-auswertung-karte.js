@@ -4,7 +4,7 @@
  * und Namen), Änderungen über die Dienste der Integration. Diagramme: eigenes SVG mit Tooltip und Tabellenansicht.
  * Optionen: tab (Start-Reiter: hinweise, sicherheit, tempo, neustarts, flut), titel.
  */
-const VERSION = "1.3.0";
+const VERSION = "1.3.1";
 const DOMAIN = "pebs_logs_auswertung";
 const HERKUNFT = "peBs Logs-Auswertung";
 const STATUS_SENSOR = "sensor.pebs_logs_status";
@@ -965,6 +965,10 @@ class PebsLeeren {
     const an = (art, f) => wurzel.addEventListener(art, f, true);
     an("pointerdown", (e) => this.runter(e));
     an("mousedown", (e) => {
+      // Ohne frisches pointerdown hier prüfen: Am Handy schluckt der Griff zum Vergrößern niedriger Textfelder (unten rechts,
+      // für Finger größer) die Berührung, nur mousedown und click kommen an (seit 28.12.2026).
+      const t = this.treffer;
+      if (!t || t.el !== e.target || Date.now() - t.zeit > 2500) this.runter(e);
       if (this.treffer && this.treffer.el === e.target) e.preventDefault(); // Fokus und Einfügemarke bleiben, wo sie sind
     });
     an("click", (e) => this.klick(e));
