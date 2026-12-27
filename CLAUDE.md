@@ -21,3 +21,8 @@
 - **Neustarts** (ab 1.1.0): Zeiten aus dem Journal des Supervisors (`aus_supervisor`), ergänzt um selbst Erlebtes
   (`_beendet`, `_lauf_ergaenzen`); Kennung ist `hoch` (± 45 s). Die Analyse wird einmal je langsamem Neustart gebildet
   und gespeichert – ändert sich ihre Logik, bleiben alte Texte stehen.
+
+## Weitere zeigen: Ansicht bleibt stehen (ab 1.1.1)
+
+- Jeder Knopf, der Zeilen nachlädt („Weitere zeigen“, „Alle … zeigen“), bekommt das Attribut `data-pebs-weiter` (bei
+  Umschaltern nur zugeklappt). `PebsPosition` hält dann fest, was über dem Knopf steht; die neuen Zeilen wachsen nach unten.
