@@ -1,5 +1,49 @@
 # peBs Logs-Auswertung – Hinweise für die Arbeit am Repo
 
+## Überblick: Was die Integration kann und wo es steht
+
+Durchsucht die Logs von Home Assistant nach Angriffsversuchen, Bremsen, Blockaden und Fehlern. Ein Hinweis je Ursache
+(nicht je Logzeile), zum Abhaken. Nur lesen, keine Zugangsdaten. In Home Assistant: Dashboard „Sonstiges“, Tab „Logs“
+(`dashboard-sonstiges/logs`, Karte `custom:pebs-logs-auswertung-karte`). Karte und Dienste nur für Administratoren.
+
+| Thema | Datei |
+| --- | --- |
+| Regeln: welche Logzeile ergibt welchen Hinweis (Bereiche, Texte, Schritte „Was tun“, Schwellen) | `regeln.py` |
+| Journal-Text von System, Supervisor, Apps in Zeilen zerlegen; nur Neues seit dem letzten Lesen | `zeilen.py` |
+| Funde zählen, Hinweise bilden, wieder öffnen, aufräumen, Zugriffe je Adresse, Startzeiten, Log-Flut | `auswertung.py` |
+| Zustände der Hinweise (wie „Zu tun“ im peBs Assistenten), Verbund-Kennung | `hinweise.py` |
+| Neustarts: Liste, Dauer, Analyse langsamer Neustarts | `neustarts.py` |
+| Mitschreiben am Haupt-Logger (Warnung und höher), Einträge aus Protokoll und Journal | `sammler.py` |
+| Journale und App-Liste über den Supervisor holen | `quellen.py` |
+| Ablauf, Speichern, Ergebnis für Karte und Sensoren, Abhaken, Meldung an die Zentrale | `koordinator.py` |
+| Dienste, Websocket (`…/daten`, `…/abonnieren`), Karte ausliefern | `__init__.py` |
+| Einrichtung und Optionen | `config_flow.py`, `const.py` |
+| Karte (Reiter Hinweise, Sicherheit, Tempo, Neustarts, Log-Flut) | `frontend/pebs-logs-auswertung-karte.js` |
+
+- **Bereiche** (`BEREICHE` in `regeln.py`): Sicherheit, Bremsen & Blockaden, Verbindungen, Automationen & Vorlagen,
+  Integrationen, Datenbank & Statistik, System & Hardware, Vor dem nächsten Update, Dashboards & Karten.
+- **Quellen:** Home Assistant selbst wird laufend mitgeschrieben (`Sammler`, einmal je Minute ausgewertet). System,
+  Supervisor und laufende Apps: das Ende der Journale alle 15 Minuten (Option), Marke je Quelle in `daten["marken"]`.
+  Beim allerersten Lauf wird einmal `/core/logs` nachgelesen (`_core_einmal`, Merker `core_einmal`).
+- **Hinweis-Leben:** Schwelle im Fenster der Regel erreicht → Hinweis. 14 Tage nichts mehr im Log → verschwindet.
+  Zähler und Funde 30 Tage. „Erledigt“ und „nichts zu tun“ kommen zurück, wenn es wieder auftritt (`wieder_ab`),
+  „ignoriert“ und „nein“ bleiben zu. Stufe: `warnung`, `pruefen`, `info`; bei „veraltet“ nach Monaten bis zur Frist.
+- **Sicherheit:** abgewiesene Zugriffe je Adresse (`ip_art`: heim / aussen), ab 5 am Tag von einer Adresse eigener
+  Hinweis, aus dem Heimnetz ab 3; SSH und MQTT aus den App-Journalen. Dazu zwei Hinweise aus dem Zustand statt aus
+  dem Log (`SPERRE_AUS`, `MFA_FEHLT` in `koordinator.py`).
+- **Tempo:** gemessene Startzeiten je Integration (`async_get_setup_timings`), Hinweis ab 20 Sekunden.
+- **Beispiele aus dem Log** werden mit `saeubern` gekürzt; Passwörter, Zugangsschlüssel und geheime Adressen unkenntlich.
+- **Entitäten:** `sensor.pebs_logs_status`, `…_offene_hinweise` (Attribut `bereiche`), `…_abgewiesene_anmeldungen`,
+  `…_warnungen_fehler`, `button.pebs_logs_auswerten`. Sensoren zeigen nur Zahlen.
+- **Dienste:** `auswerten`, `daten`, `diagnose` (welche Journale gelesen wurden – zum Prüfen nach Änderungen),
+  `hinweis_antwort`, `eintrag_erledigt` (für den peBs Assistenten).
+- **Speicher:** `.storage/pebs_logs_auswertung.<Eintrag>`; wird beim Entfernen des Eintrags gelöscht. Nach einer
+  Änderung an Regeln bleiben alte Funde bis zu 14 Tage als Hinweis stehen.
+- **Karte ohne Home Assistant prüfen:** Seite mit Attrappen für `ha-card`/`ha-icon` und Daten aus `auswertung.py`
+  in einem Browser ohne Fenster laden (412 px breit), auf Fehler und waagerechtes Rollen prüfen.
+
+## Regeln für die Arbeit
+
 - **Version** steht dreimal und muss gleich sein: `manifest.json`, `const.py` (`VERSION`), Karte (`const VERSION`).
   Ein Push auf `main` mit neuer Version erzeugt Tag und Release von selbst (`.github/workflows/release.yml`).
   Commit-Betreff: `x.y.z: Was ist neu`, darunter auf Deutsch, was sich für den Nutzer ändert. Nie von Hand taggen.
