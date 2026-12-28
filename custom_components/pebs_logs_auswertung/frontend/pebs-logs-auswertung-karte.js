@@ -4,7 +4,7 @@
  * und Namen), Änderungen über die Dienste der Integration. Diagramme: eigenes SVG mit Tooltip und Tabellenansicht.
  * Optionen: tab (Start-Reiter: hinweise, sicherheit, tempo, neustarts, flut), titel.
  */
-const VERSION = "1.3.1";
+const VERSION = "1.3.2";
 const DOMAIN = "pebs_logs_auswertung";
 const HERKUNFT = "peBs Logs-Auswertung";
 const STATUS_SENSOR = "sensor.pebs_logs_status";
@@ -2844,6 +2844,7 @@ class PebsLogsAuswertungKarte extends HTMLElement {
       "<b>Nur für Administratoren:</b> Logs enthalten Adressen und Namen. Die Sensoren zeigen deshalb nur Zahlen; Beispiele aus dem Log stehen nur in dieser Karte. Passwörter, Schlüssel und lange Zeichenketten werden in Beispielen unkenntlich gemacht.",
       "<b>Keine Handy-Meldungen:</b> Alles steht hier zum Nachlesen. Wer doch eine Meldung möchte, nimmt den Sensor „Offene Hinweise“ in einer eigenen Automation.",
       "<b>Aktualisieren</b> liest die Journale sofort. Einstellen lässt sich unter Einstellungen → Geräte &amp; Dienste → peBs Logs-Auswertung → Konfigurieren, welche Journale gelesen werden und wie oft.",
+      "<b>✕ zum Leeren:</b> Im Textfeld von „Claude fragen“ bzw. „Antworten“ steht oben rechts ein ✕, sobald etwas drinsteht und du darin schreibst (am Rechner auch beim Darüberfahren). Ein Tipp darauf leert das Feld, Strg+Z holt den Text gleich danach zurück.",
     ]);
   }
 
