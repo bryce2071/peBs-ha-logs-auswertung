@@ -4,7 +4,7 @@
  * und Namen), Änderungen über die Dienste der Integration. Diagramme: eigenes SVG mit Tooltip und Tabellenansicht.
  * Optionen: tab (Start-Reiter: hinweise, sicherheit, tempo, neustarts, flut), titel.
  */
-const VERSION = "1.7.0";
+const VERSION = "1.8.0";
 const DOMAIN = "pebs_logs_auswertung";
 const HERKUNFT = "peBs Logs-Auswertung";
 const STATUS_SENSOR = "sensor.pebs_logs_status";
@@ -2656,6 +2656,9 @@ class PebsLogsAuswertungKarte extends HTMLElement {
     this._hDetails = new Set(); // Hinweise mit aufgeklappten Beispielen aus dem Log
     this._hSpaeter = null; // { id, tag, vorher } – offenes Formular „Wann soll der Hinweis wiederkommen?“
     this._hZurueck = null; // was „Rückgängig“ in der Meldung zurücksetzt
+    this._hWahl = null; // Auswahl mehrerer Hinweise: null = aus, sonst die angehakten Kennungen (ab 1.8.0)
+    this._hAlleSicher = false; // Nachfrage „Alle … als erledigt markieren?“ ist offen
+    this._hMehrZurueck = null; // [{ id, status, spaeter }] – was „Rückgängig“ nach mehreren zurücksetzt
     this._nAuf = new Set(); // Reiter Neustarts: aufgeklappte Einträge
     this._nNurLangsam = false;
     this._nAnzahl = NEUSTARTS_SEITE;
@@ -2860,6 +2863,7 @@ class PebsLogsAuswertungKarte extends HTMLElement {
     });
     // Zustand eines Hinweises (wie „Zu tun“ im peBs Assistenten) und eigener Tag für „später“
     root.querySelectorAll("select.st-wahl[data-hinweis]").forEach((el) => el.addEventListener("change", () => this._hStatusWahl(el)));
+    root.querySelectorAll("select.h-mehr-wahl").forEach((el) => el.addEventListener("change", () => { const s = el.value; el.value = ""; el.blur(); if (s) this._hMehrere(this._hGewaehlt(), s); }));
     root.querySelectorAll('input[name="h-spaeter-datum"]').forEach((el) => ["input", "change"].forEach((art) => el.addEventListener(art, () => { if (this._hSpaeter) this._hSpaeter.tag = el.value; })));
     // Updates vor dem Neustart an- und abwählen (Kern und Betriebssystem starten selbst neu – nur eins davon)
     root.querySelectorAll("input[data-zupdate]").forEach((el) => el.addEventListener("change", () => {
@@ -3089,6 +3093,12 @@ class PebsLogsAuswertungKarte extends HTMLElement {
     const wahl = bereiche.length > 1 ? `<div class="bereich-wahl">${bereiche.map((b) => `<button class="pchip ${b.id === this._bereich ? "an" : ""}" data-bereich="${esc(b.id)}"><ha-icon icon="${esc(b.icon)}"></ha-icon>${esc(b.name)}${b.offen ? ` <span class="zahl">${b.offen}</span>` : ""}</button>`).join("")}</div>` : "";
     const liste = this._bereich ? alle.filter((h) => h.bereich === this._bereich) : alle;
     return `${kacheln}${wahl}${this._hinweiseHtml(liste, alle.length)}
+      ${this._hilfe("mehrere", "Erklärung: Mehrere Hinweise auf einmal abhaken (neu in 1.8)", [
+        "<b>Alle als erledigt markieren:</b> der Knopf über der Liste hakt alle offenen Hinweise ab, die gerade zu sehen sind – ist oben ein Bereich gewählt, nur dessen Hinweise. Vorher kommt eine Nachfrage mit der Anzahl. Zurückgestellte und schon abgeschlossene bleiben, wie sie sind.",
+        "<b>Auswählen:</b> Statt des Kreises steht dann an jedem offenen Hinweis ein Kästchen zum Anhaken. In der Leiste: <b>Alle auswählen</b>, <b>Keins auswählen</b>, <b>Ausgewählte als erledigt markieren</b> oder über „anderer Zustand …“ zum Beispiel „ignoriert“ oder „nichts zu tun“. „Fertig“ beendet die Auswahl, ohne etwas zu ändern. Bei langen Listen steht die Leiste auch unter der Liste.",
+        "<b>Rückgängig:</b> Nach dem Abhaken steht oben rund 15 Sekunden „Rückgängig“ – das stellt jeden Hinweis wieder dorthin, wo er vorher war. Danach lassen sie sich einzeln unter „Erledigt“ wieder öffnen.",
+        "<b>Kommt zurück:</b> Wie beim einzelnen Abhaken gilt „erledigt“ für das, was bisher im Log stand. Tritt etwas davon wieder auf, steht der Hinweis mit „wieder da“ erneut hier. Soll er wegbleiben, „ignoriert“ wählen.",
+      ])}
       ${this._hilfe("hinweise", "Erklärung: So liest du einen Hinweis", [
         "<b>Farbe am Rand:</b> rot = Warnung (bald ansehen), orange = zu prüfen, blau = zur Info. Warnungen stehen oben, darin das Neueste zuerst.",
         "<b>Zähler:</b> „heute“, „7 Tage“ und „zuletzt“ zeigen, ob etwas noch läuft oder schon vorbei ist. Die kleinen Säulen sind die letzten 14 Tage, rechts ist heute.",
@@ -3104,10 +3114,37 @@ class PebsLogsAuswertungKarte extends HTMLElement {
     const offen = liste.filter((h) => this._hStand(h).offen);
     const zurueck = liste.filter((h) => this._hStand(h).status === "spaeter");
     const zu = liste.filter((h) => this._hStand(h).zu);
+    this._hOffen = offen.map((h) => h.id); // was „Alle …“ und „Alle auswählen“ meinen: die offenen, die gerade zu sehen sind
+    if (!offen.length) { this._hWahl = null; this._hAlleSicher = false; }
     return `<h3 class="h-ueberschrift" data-anker="hinweise">Hinweise${offen.length ? ` <span class="zahl">${offen.length}</span>` : ""}</h3>
+      ${this._hLeisteHtml(offen.length, "oben")}
       ${offen.map((h) => this._hinweis(h)).join("") || `<div class="leer klein">Alle Hinweise sind abgehakt 👍</div>`}
+      ${this._hWahl && offen.length > 3 ? this._hLeisteHtml(offen.length, "unten") : ""}
       ${this._hBereichHtml("spaeter", "Zurückgestellt", zurueck, "mdi:alarm-snooze")}
       ${this._hBereichHtml("erledigt", "Erledigt", zu, "mdi:check-all")}`;
+  }
+
+  _hGewaehlt() { return (this._hOffen || []).filter((id) => this._hWahl?.has(id)); }
+
+  /* Leiste über den offenen Hinweisen (ab 1.8.0): „Alle als erledigt markieren“ (mit Nachfrage) und „Auswählen“. In der
+     Auswahl: alle, keins, die ausgewählten als erledigt oder in einen anderen Zustand – bei langen Listen auch unten. */
+  _hLeisteHtml(n, wo) {
+    if (!n) return "";
+    const anker = `data-anker="h-leiste:${wo}"`;
+    const bereich = this._bereich ? (this._d.bereiche || []).find((b) => b.id === this._bereich)?.name || "" : "";
+    if (!this._hWahl) {
+      if (this._hAlleSicher) return `<div class="h-leiste frage" ${anker}><span>${n === 1 ? "Den einen Hinweis" : `Alle ${n} Hinweise`}${bereich ? ` im Bereich „${esc(bereich)}“` : ""} als erledigt markieren?</span><span class="knoepfe"><button class="knopf klein" data-aktion="h-alle-ja"><ha-icon icon="mdi:check-all"></ha-icon>Ja, ${n === 1 ? "erledigt" : "alle erledigt"}</button><button class="knopf klein flach" data-aktion="h-alle-nein">Nein</button></span></div>`;
+      return `<div class="h-leiste" ${anker}><button class="knopf klein flach" data-aktion="h-alle" title="Alle offenen Hinweise dieser Liste abhaken – mit Nachfrage"><ha-icon icon="mdi:check-all"></ha-icon>Alle als erledigt markieren</button><button class="knopf klein flach" data-aktion="h-wahl-an" title="Einzelne Hinweise anhaken und zusammen abhaken"><ha-icon icon="mdi:checkbox-multiple-marked-outline"></ha-icon>Auswählen</button></div>`;
+    }
+    const k = this._hGewaehlt().length;
+    const aus = k ? "" : " disabled";
+    const andere = AUFGABE_STATUS.filter(([s]) => !["offen", "erledigt"].includes(s)).map(([s, name]) => `<option value="${s}">${esc(name)}</option>`).join("");
+    return `<div class="h-leiste wahl" ${anker}><b class="h-anzahl">${k} von ${n} ausgewählt</b>
+      <button class="knopf klein flach" data-aktion="h-wahl-alle"${k === n ? " disabled" : ""}><ha-icon icon="mdi:checkbox-multiple-marked"></ha-icon>Alle auswählen</button>
+      <button class="knopf klein flach" data-aktion="h-wahl-keins"${aus}><ha-icon icon="mdi:checkbox-multiple-blank-outline"></ha-icon>Keins auswählen</button>
+      <button class="knopf klein" data-aktion="h-wahl-erledigt"${aus}><ha-icon icon="mdi:check-all"></ha-icon>${k > 1 ? `${k} ausgewählte` : "Ausgewählten"} als erledigt markieren</button>
+      <select class="st-wahl h-mehr-wahl" title="Die ausgewählten Hinweise in einen anderen Zustand setzen"${aus}><option value="">anderer Zustand …</option>${andere}</select>
+      <button class="knopf klein flach" data-aktion="h-wahl-aus" title="Auswahl beenden, ohne etwas zu ändern"><ha-icon icon="mdi:close"></ha-icon>Fertig</button></div>`;
   }
 
   // Zugeklappter Bereich als Balken – offen mit „… zuklappen“ auch am Ende (wie im peBs Assistenten)
@@ -3133,6 +3170,9 @@ class PebsLogsAuswertungKarte extends HTMLElement {
     const erledigen = zu ? null : { domain: DOMAIN, ziel: `hinweis:${hid}`, was: `Hinweis „${h.titel}“` };
     const wg = PebsWeitergeben.knoepfe(this, { id: `hinweis:${hid}`, titel: h.titel, text: PebsWeitergeben.text(h.text, (h.tun || []).length ? `Was tun: ${(h.tun || []).map((t, i) => `${i + 1}. ${t}`).join(" ")}` : "", zaehler ? `Im Log: ${zaehler}` : "", beispiel ? `Beispiel: ${beispiel}` : "", zustand), quelle: HERKUNFT, tags: ["Home Assistant"], erledigen });
     const haken = `<button class="haken ${zu ? "an" : ""} ${ohneTun ? "ohne-tun" : ""}" data-aktion="h-haken" data-id="${esc(hid)}" data-wert="${zu ? "offen" : "erledigt"}" data-vorher="${esc(st)}" data-spaeter="${esc(s.spaeter || "")}" title="${zu ? `wieder öffnen (${esc(STATUS_NAME[st] || st)})` : "erledigt"}"><ha-icon icon="${zu ? ohneTun || "mdi:checkbox-marked-circle" : "mdi:checkbox-blank-circle-outline"}"></ha-icon></button>`;
+    const inWahl = !!this._hWahl && this._tab === "hinweise" && !!s.offen;
+    const gewaehlt = inWahl && this._hWahl.has(hid);
+    const kasten = `<button class="haken wahl ${gewaehlt ? "an" : ""}" data-aktion="h-wahl" data-id="${esc(hid)}" role="checkbox" aria-checked="${gewaehlt}" title="${gewaehlt ? "nicht mehr auswählen" : "auswählen"}"><ha-icon icon="mdi:${gewaehlt ? "checkbox-marked" : "checkbox-blank-outline"}"></ha-icon></button>`;
     const chips = [
       h.wieder && !zu ? `<span class="chip wieder" title="War abgehakt und steht seit ${esc(zeitpunkt(h.wieder))} wieder im Log"><ha-icon icon="mdi:restore-alert"></ha-icon>wieder da</span>` : "",
       s.wieder ? `<span class="chip wieder" title="War bis ${esc(datum(s.wieder))} zurückgestellt"><ha-icon icon="mdi:alarm"></ha-icon>wieder da</span>` : "",
@@ -3143,7 +3183,7 @@ class PebsLogsAuswertungKarte extends HTMLElement {
     const farbe = { warnung: STATUS.kritisch, pruefen: STATUS.ernst, info: this._farben[0] }[art];
     const kopfzeile = `<div class="h-meta"><span class="bchip"><ha-icon icon="${esc((this._d.bereiche || []).find((b) => b.id === h.bereich)?.icon || "mdi:circle-small")}"></ha-icon>${esc(h.bereich_name || "")}</span>${this._status(art === "warnung" ? "kritisch" : art, ART_NAME[art], art === "warnung" ? "mdi:alert" : art === "pruefen" ? "mdi:magnify-scan" : "mdi:information-outline")}${zaehler ? `<span class="klein">${esc(zaehler)}</span>` : ""}${zu ? "" : this._verlauf(h.verlauf, farbe)}</div>`;
     const tun = (h.tun || []).length && !zu ? `<div class="h-tun"><b>Was tun:</b><ol>${h.tun.map((t) => `<li>${esc(t)}</li>`).join("")}</ol></div>` : "";
-    return `<div class="hinweis-box ${art}${zu ? " zu" : ""}${ohneTun ? " ohne-tun" : ""}${st === "spaeter" ? " zurueck" : ""}" data-anker="hinweis:${esc(hid)}">${haken}
+    return `<div class="hinweis-box ${art}${zu ? " zu" : ""}${ohneTun ? " ohne-tun" : ""}${st === "spaeter" ? " zurueck" : ""}${gewaehlt ? " gewaehlt" : ""}" data-anker="hinweis:${esc(hid)}">${inWahl ? kasten : haken}
       <div class="h-inhalt"><div class="h-titel"><ha-icon icon="${esc(h.icon || "mdi:information-outline")}"></ha-icon><b>${esc(h.titel)}</b></div>
         ${kopfzeile}
         <p>${esc(h.text)}</p>${tun}
@@ -3191,6 +3231,21 @@ class PebsLogsAuswertungKarte extends HTMLElement {
     this._meldung(r.text || "Gespeichert.", { aktion: "h-zurueck", text: "Rückgängig" });
   }
 
+  // Mehrere Hinweise auf einmal setzen („Alle als erledigt“, Auswahl) – ein Aufruf, einmal speichern, mit „Rückgängig“
+  async _hMehrere(ids, status) {
+    if (!ids.length) { this._meldung("Erst Hinweise auswählen."); return; }
+    this._hAlleSicher = false;
+    const r = await this._dienst("hinweise_antwort", { ids, status });
+    if (!r) { this._render(); return; }
+    if (r.ok === false) { this._meldung(r.fehler || "Nicht gespeichert."); this._render(); return; }
+    this._hWahl = null;
+    this._hSpaeter = null;
+    const zurueck = (r.geaendert || []).map((g) => ({ id: g.id, status: g.vorher?.status || "offen", ...(g.vorher?.status === "spaeter" && g.vorher.spaeter ? { spaeter: g.vorher.spaeter } : {}) }));
+    this._hMehrZurueck = zurueck.length ? zurueck : null;
+    this._meldung(r.text || "Gespeichert.", zurueck.length ? { aktion: "h-zurueck-mehr", text: "Rückgängig" } : null);
+    this._render();
+  }
+
   async _hStatusWahl(el) {
     const id = el.dataset.hinweis;
     const vorher = el.dataset.vorher || "offen";
@@ -3226,6 +3281,28 @@ class PebsLogsAuswertungKarte extends HTMLElement {
       this._hZurueck = null;
       const r = await this._dienst("hinweis_antwort", { id: z.id, status: z.status, ...(z.status === "spaeter" ? { spaeter: z.spaeter } : {}) });
       if (r) this._meldung(r.ok === false ? r.fehler || "Nicht zurückgesetzt." : z.text);
+      return;
+    }
+    if (a === "h-alle") { this._hAlleSicher = true; this._render(); return; }
+    if (a === "h-alle-nein") { this._hAlleSicher = false; this._render(); return; }
+    if (a === "h-alle-ja") { await this._hMehrere(this._hOffen || [], "erledigt"); return; }
+    if (a === "h-wahl-an") { this._hWahl = new Set(); this._hAlleSicher = false; this._render(); return; }
+    if (a === "h-wahl-aus") { this._hWahl = null; this._render(); return; }
+    if (a === "h-wahl-alle") { this._hWahl = new Set(this._hOffen || []); this._render(); return; }
+    if (a === "h-wahl-keins") { this._hWahl = new Set(); this._render(); return; }
+    if (a === "h-wahl") {
+      if (!this._hWahl) return;
+      if (this._hWahl.has(id)) this._hWahl.delete(id); else this._hWahl.add(id);
+      this._render();
+      return;
+    }
+    if (a === "h-wahl-erledigt") { await this._hMehrere(this._hGewaehlt(), "erledigt"); return; }
+    if (a === "h-zurueck-mehr") {
+      const z = this._hMehrZurueck;
+      if (!z) return;
+      this._hMehrZurueck = null;
+      const r = await this._dienst("hinweise_antwort", { eintraege: z });
+      if (r) this._meldung(r.ok === false ? r.fehler || "Nicht zurückgesetzt." : `${z.length === 1 ? "1 Hinweis steht" : `${z.length} Hinweise stehen`} wieder wie vorher.`);
       return;
     }
     if (a === "h-bereich") {
@@ -3602,6 +3679,12 @@ class PebsLogsAuswertungKarte extends HTMLElement {
       .zahl { background: var(--akzent); color: var(--text-primary-color, #fff); border-radius: 10px; font-size: 11px; padding: 0 6px; font-weight: 600; flex: none; }
       .hinweis-box > .haken { flex: none; align-self: flex-start; border: 0; background: none; cursor: pointer; padding: 0; margin-top: 1px; color: var(--ink2); }
       .haken ha-icon { --mdc-icon-size: 24px; } .haken.an { color: ${STATUS.gut}; } .haken.an.ohne-tun { color: var(--ink2); }
+      .h-leiste { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0 8px; font-size: 13px; }
+      .h-leiste.frage, .h-leiste.wahl { background: var(--wash); border: 1px solid var(--rand); border-radius: 10px; padding: 8px 10px; }
+      .h-leiste .h-anzahl { flex-basis: 100%; }
+      .h-leiste .knopf[disabled], .h-leiste select[disabled] { opacity: .45; cursor: default; }
+      .haken.wahl.an { color: var(--akzent); }
+      .hinweis-box.gewaehlt { background: color-mix(in srgb, var(--akzent) 8%, transparent); box-shadow: inset 0 0 0 1px var(--akzent); }
       .h-inhalt { flex: 1; min-width: 0; }
       .h-titel { display: flex; gap: 6px; align-items: flex-start; } .h-titel ha-icon { --mdc-icon-size: 16px; color: var(--ink2); flex: none; margin-top: 2px; } .h-titel b { overflow-wrap: anywhere; }
       .h-meta { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; margin: 3px 0 2px; }

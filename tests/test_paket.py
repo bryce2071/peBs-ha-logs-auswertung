@@ -103,6 +103,8 @@ def test_hinweis_zustaende_in_karte_und_dienst_gleich():
     dienste = yaml.safe_load((PAKET / "services.yaml").read_text())
     optionen = dienste["hinweis_antwort"]["fields"]["status"]["selector"]["select"]["options"]
     assert set(optionen) == {*hinweise.STATUS, "spaeter"}
+    mehrere = dienste["hinweise_antwort"]["fields"]["status"]["selector"]["select"]["options"]
+    assert mehrere == optionen
 
 
 def test_keine_echten_adressen_im_paket():

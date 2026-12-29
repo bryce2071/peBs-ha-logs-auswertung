@@ -114,6 +114,28 @@
         }
       }
     },
+    "hinweise_antwort": {
+      "name": "Mehrere Hinweise abhaken",
+      "description": "Setzt den Zustand mehrerer Hinweise auf einmal, zum Beispiel alle als erledigt. Gespeichert wird einmal.",
+      "fields": {
+        "ids": {
+          "name": "Hinweise",
+          "description": "Liste der Kennungen aus der Auswertung. Alle bekommen denselben Zustand."
+        },
+        "status": {
+          "name": "Zustand",
+          "description": "Zustand für alle Hinweise aus der Liste. Ohne Angabe: erledigt."
+        },
+        "spaeter": {
+          "name": "Später am",
+          "description": "Nur für später: der Tag, an dem die Hinweise wiederkommen."
+        },
+        "eintraege": {
+          "name": "Einträge",
+          "description": "Statt der Liste: je Hinweis eine Zeile mit id, status und bei später dem Tag. So stellt Rückgängig jeden Hinweis wieder dorthin, wo er war."
+        }
+      }
+    },
     "eintrag_erledigt": {
       "name": "Eintrag abhaken (peBs Assistent)",
       "description": "Für den peBs Assistenten: hakt einen Hinweis ab, wenn du das in einer Rückfrage so gesagt hast, oder nimmt das zurück.",

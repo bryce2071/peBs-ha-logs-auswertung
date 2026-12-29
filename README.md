@@ -81,9 +81,15 @@ Gespeichert wird im Konfigurationsordner (`.storage`), höchstens 30 Tage zurüc
 - `sensor.pebs_logs_status` – bereit / holt
 - `button.pebs_logs_auswerten` – Journale jetzt lesen
 
+## Mehrere Hinweise auf einmal abhaken (ab 1.8.0)
+
+Über der Liste der offenen Hinweise: „Alle als erledigt markieren“ (mit Nachfrage; ist ein Bereich gewählt, nur dessen
+Hinweise) und „Auswählen“ – dann hat jeder Hinweis ein Kästchen, dazu „Alle auswählen“, „Keins auswählen“,
+„Ausgewählte als erledigt markieren“ und „anderer Zustand …“. Danach steht kurz „Rückgängig“ in der Meldung.
+
 ## Dienste
 
-`auswerten`, `daten`, `diagnose`, `hinweis_antwort`, `eintrag_erledigt` (für den peBs Assistenten), `neustart` (Neustart-Zentrale).
+`auswerten`, `daten`, `diagnose`, `hinweis_antwort`, `hinweise_antwort` (mehrere Hinweise auf einmal), `eintrag_erledigt` (für den peBs Assistenten), `neustart` (Neustart-Zentrale).
 
 ## Einrichten
 

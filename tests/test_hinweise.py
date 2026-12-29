@@ -49,3 +49,33 @@ def test_schluessel_wie_in_der_karte() -> None:
     assert s.startswith("w") and s == hw.wg_schluessel("peBs Logs-Auswertung", "hinweis:sitzung")
     assert s != hw.wg_schluessel("peBs Logs-Auswertung", "hinweis:usb")
     assert hw.zentrale_id("sitzung").startswith("lg") and len(hw.zentrale_id("sitzung")) == 16
+
+
+def test_mehrere_auf_einmal() -> None:
+    antworten = {"b": {"status": "ignoriert", "zeit": ZEIT, "von": "hand"},
+                 "c": {"status": "offen", "spaeter": "2027-01-20", "zeit": ZEIT, "von": "hand"}}
+    bekannt = {"a", "b", "c", "d"}
+    wunsch = [{"id": i, "status": "erledigt"} for i in ("a", "b", "c", "a", "weg", "")]
+    geaendert, fehlen = hw.mehrere(antworten, wunsch, bekannt, HEUTE, ZEIT)
+    assert [g["id"] for g in geaendert] == ["a", "b", "c"] and fehlen == ["weg"]
+    assert all(antworten[i]["status"] == "erledigt" and antworten[i]["gesehen"] == HEUTE for i in "abc")
+    assert [g["vorher"] for g in geaendert] == [{"status": "offen", "spaeter": ""}, {"status": "ignoriert", "spaeter": ""},
+                                                {"status": "spaeter", "spaeter": "2027-01-20"}]
+    assert geaendert[0]["alt"] is None and geaendert[1]["alt"]["status"] == "ignoriert"
+    # noch einmal dasselbe: nichts zu ändern
+    assert hw.mehrere(antworten, wunsch, bekannt, HEUTE, ZEIT) == ([], ["weg"])
+    # „Rückgängig“: jeder wieder dorthin, wo er war
+    zurueck = [{"id": g["id"], **g["vorher"]} for g in geaendert]
+    wieder, _ = hw.mehrere(antworten, zurueck, bekannt, HEUTE, ZEIT)
+    assert len(wieder) == 3 and "a" not in antworten and antworten["b"]["status"] == "ignoriert"
+    assert hw.stand(antworten["c"], HEUTE)["status"] == "spaeter"
+
+
+def test_mehrere_falscher_zustand_aendert_nichts() -> None:
+    antworten: dict = {}
+    with pytest.raises(ValueError):
+        hw.mehrere(antworten, [{"id": "a", "status": "erledigt"}, {"id": "b", "status": "quatsch"}], {"a", "b"}, HEUTE,
+                   ZEIT)
+    with pytest.raises(ValueError):
+        hw.mehrere(antworten, [{"id": "a", "status": "spaeter", "spaeter": HEUTE}], {"a"}, HEUTE, ZEIT)
+    assert antworten == {}

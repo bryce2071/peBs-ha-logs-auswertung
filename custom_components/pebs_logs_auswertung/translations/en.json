@@ -114,6 +114,28 @@
         }
       }
     },
+    "hinweise_antwort": {
+      "name": "Tick off several hints",
+      "description": "Sets the state of several hints at once, for example all as done. Saved once.",
+      "fields": {
+        "ids": {
+          "name": "Hints",
+          "description": "List of ids from the analysis. All get the same state."
+        },
+        "status": {
+          "name": "State",
+          "description": "State for all hints in the list. Default: done."
+        },
+        "spaeter": {
+          "name": "Later on",
+          "description": "Only for later: the day the hints come back."
+        },
+        "eintraege": {
+          "name": "Entries",
+          "description": "Instead of the list: one row per hint with id, status and, for later, the day. This is how undo puts each hint back where it was."
+        }
+      }
+    },
     "eintrag_erledigt": {
       "name": "Tick off entry (peBs Assistent)",
       "description": "For peBs Assistent: ticks off a hint when you said so in a follow-up question, or takes that back.",

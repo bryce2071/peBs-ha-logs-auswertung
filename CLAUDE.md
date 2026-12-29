@@ -40,7 +40,7 @@ Durchsucht die Logs von Home Assistant nach Angriffsversuchen, Bremsen, Blockade
 - **Entitäten:** `sensor.pebs_logs_status`, `…_offene_hinweise` (Attribut `bereiche`), `…_abgewiesene_anmeldungen`,
   `…_warnungen_fehler`, `button.pebs_logs_auswerten`. Sensoren zeigen nur Zahlen.
 - **Dienste:** `auswerten`, `daten`, `diagnose` (welche Journale gelesen wurden – zum Prüfen nach Änderungen),
-  `hinweis_antwort`, `eintrag_erledigt` (für den peBs Assistenten), `neustart` (Zentrale); `daten` mit `hinweis` oder
+  `hinweis_antwort`, `hinweise_antwort` (mehrere auf einmal), `eintrag_erledigt` (für den peBs Assistenten), `neustart` (Zentrale); `daten` mit `hinweis` oder
   `neustart` liefert nur diesen einen.
 - **Speicher:** `.storage/pebs_logs_auswertung.<Eintrag>`; wird beim Entfernen des Eintrags gelöscht. Nach einer
   Änderung an Regeln bleiben alte Funde bis zu 14 Tage als Hinweis stehen.
@@ -64,6 +64,7 @@ Durchsucht die Logs von Home Assistant nach Angriffsversuchen, Bremsen, Blockade
 - **Karte:** Die Blöcke „gleich in allen peBs-Karten“ (PebsPosition … PebsVerbund) unverändert lassen. Neue
   Funktionen in der Karte als zugeklappte Erklärung (`_hilfe`) auf dem betroffenen Reiter beschreiben.
 - Hinweise abhaken wie „Zu tun“ im peBs Assistenten; Zustände in `hinweise.py`, Karte und `services.yaml` gleich.
+  Mehrere auf einmal: Abschnitt „Mehrere Hinweise auf einmal abhaken“.
 - `PebsPosition` ab 1.0.3: fängt `wurzel.innerHTML = …` ab und hält die Höhe der Karte, bis die neue `ha-card` ihren
   Inhalt zeigt (Lit zeichnet erst im nächsten Microtask – vorher rollte die Seite beim Tippen ganz nach oben); beim
   Tippen gelten zuerst Elemente mit `data-…`/`id`, dann erst Klassen. Gleich in allen peBs-Karten (seit 24.12.2026).
@@ -144,6 +145,26 @@ Durchsucht die Logs von Home Assistant nach Angriffsversuchen, Bremsen, Blockade
   behoben in Kontoauszüge 1.52.3).
 - Offen: nach dem nächsten Neustart prüfen, ob die Stillstände des Assistenten und der Kontoauszüge weg sind, und nach einigen Stunden `daten` →
   `stillstand` (mit `entlastet`: `vorher` gegen `laengste`) auswerten.
+
+## Mehrere Hinweise auf einmal abhaken (ab 1.8.0)
+
+- Wunsch des Nutzers (30.12.2026, bei 44 offenen Hinweisen): ein Knopf „Alle als erledigt markieren“, als zweite
+  Möglichkeit auswählen (anhaken), dann „Ausgewählte als erledigt markieren“, dazu „Alle auswählen“ und „Keins auswählen“.
+- **Karte** (Reiter „Hinweise“, Leiste unter der Überschrift, `_hLeisteHtml`): „Alle als erledigt markieren“ fragt erst
+  nach (`_hAlleSicher`, mit Anzahl und gewähltem Bereich) und meint die offenen Hinweise, die gerade zu sehen sind
+  (`_hOffen` – mit Bereichsfilter nur dieser Bereich; zurückgestellte und abgeschlossene nie). „Auswählen“ (`_hWahl`,
+  Set der Kennungen): statt des Kreises ein Kästchen (`.haken.wahl`, `h-wahl`), Leiste mit „N von M ausgewählt“, alle,
+  keins, „… als erledigt markieren“, „anderer Zustand …“ (`select.h-mehr-wahl`; ohne „offen“, „erledigt“ und „später“ –
+  später braucht einen Tag) und „Fertig“; ab vier offenen Hinweisen steht die Leiste auch unter der Liste. Auf den
+  anderen Reitern (`_bereichHinweise`) gibt es keine Auswahl.
+- **Dienst `hinweise_antwort`:** `ids` + `status` (alle gleich, Standard erledigt) oder `eintraege` [{id, status,
+  spaeter}] (je Hinweis eigener Zustand – so arbeitet „Rückgängig“ der Karte, `h-zurueck-mehr`). Höchstens
+  `MEHRERE_MAX`. Erst wird alles geprüft (ein falscher Zustand ändert nichts), dann einmal gespeichert und einmal neu
+  gezeichnet; der Verbund wird je geändertem Hinweis gemeldet. Logik: `hinweise.mehrere`, Test in `tests/test_hinweise.py`.
+  Antwort {ok, anzahl, text, geaendert [{id, status, spaeter, vorher}], fehlen}.
+- Für Claude im Chat: mehrere Hinweise mit einem Aufruf von `hinweise_antwort` abhaken statt einzeln.
+- Erklärt zugeklappt auf dem Reiter („Erklärung: Mehrere Hinweise auf einmal abhaken“). In der Karte geprüft mit
+  Attrappen im Browser ohne Fenster (412 px), im echten System nach dem nächsten Neustart ansehen.
 
 ## Weitere zeigen: Ansicht bleibt stehen (ab 1.1.1)
 

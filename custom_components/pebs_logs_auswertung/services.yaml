@@ -39,6 +39,34 @@ hinweis_antwort:
       selector:
         date:
 
+hinweise_antwort:
+  fields:
+    ids:
+      example: '["verbindung:tuya_local", "fehler:core"]'
+      selector:
+        object:
+    status:
+      default: erledigt
+      selector:
+        select:
+          translation_key: hinweis_status
+          options:
+            - offen
+            - zu_pruefen
+            - zu_klaeren
+            - wartet
+            - spaeter
+            - erledigt
+            - hat_sich_erledigt
+            - abgelehnt
+            - ignoriert
+    spaeter:
+      selector:
+        date:
+    eintraege:
+      selector:
+        object:
+
 eintrag_erledigt:
   fields:
     ziel:

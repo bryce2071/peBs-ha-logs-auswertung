@@ -753,6 +753,48 @@ class LogsAuswertung:
         return {"ok": True, "id": hid, "status": st["status"], "spaeter": st.get("spaeter", ""), "text": text,
                 "vorher": {"status": vor["status"], "spaeter": vor.get("spaeter", "")}}
 
+    async def async_hinweise_antwort(self, eintraege: list[dict[str, Any]] | None = None,
+                                     ids: list[str] | None = None, status: str = "",
+                                     spaeter: str | None = None) -> dict[str, Any]:
+        """Dienst ``hinweise_antwort`` (ab 1.8.0): mehrere Hinweise auf einmal setzen – „Alle als erledigt“ und die
+        Auswahl in der Karte. Entweder ids + status (alle gleich) oder eintraege [{id, status, spaeter}] (je Hinweis
+        eigener Zustand, so arbeitet „Rückgängig“). Gespeichert und neu gezeichnet wird einmal.
+        Antwort {ok, anzahl, text, geaendert [{id, status, spaeter, vorher}], fehlen}."""
+        liste = [dict(e) for e in (eintraege or [])]
+        liste += [{"id": i, "status": status, "spaeter": spaeter} for i in (ids or [])]
+        if not liste:
+            return {"ok": False, "fehler": "Keine Hinweise angegeben."}
+        heute = self.heute()
+        bekannt = {h["id"] for h in self.ergebnis.get("hinweise", [])}
+        try:
+            geaendert, fehlen = hinweise.mehrere(self.daten["antworten"], liste, bekannt, heute, self._zeit())
+        except ValueError as err:
+            return {"ok": False, "fehler": str(err)}
+        if geaendert:
+            jetzt = time.time()
+            for g in geaendert:
+                auswertung.beantwortet(self.daten, g["id"], jetzt)
+            await self._antworten_uebernehmen()
+            for g in geaendert:
+                self._verbund_melden_spaeter(g["id"], g["alt"])
+        for g in geaendert:
+            g.pop("alt", None)
+        n = len(geaendert)
+        arten = {g["status"] for g in geaendert}
+        wort = "1 Hinweis" if n == 1 else f"{n} Hinweise"
+        if not n:
+            text = "Nichts geändert – die Hinweise standen schon so."
+        elif len(arten) == 1:
+            s = next(iter(arten))
+            text = f"{wort}: „{hinweise.STATUS_TEXT[s]}“."
+            if s in hinweise.KOMMT_WIEDER:
+                text += " Tritt etwas davon wieder auf, kommt der Hinweis zurück."
+        else:
+            text = f"{wort} zurückgesetzt."
+        if fehlen:
+            text += f" {len(fehlen)} gibt es nicht mehr."
+        return {"ok": True, "anzahl": n, "text": text, "geaendert": geaendert, "fehlen": fehlen}
+
     async def async_eintrag_erledigt(self, ziel: str, auftrag: str = "", grund: str = "", antwort: str = "",
                                      rueckgaengig: bool = False, ziele: list[str] | None = None) -> dict[str, Any]:
         """Für den peBs Assistenten (Dienst ``eintrag_erledigt``): Claude hakt einen Hinweis ab, weil du in der

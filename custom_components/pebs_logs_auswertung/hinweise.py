@@ -37,6 +37,8 @@ VERBUND = {"erledigt": "erledigt", "hat_sich_erledigt": "erledigt", "abgelehnt":
 # Antworten zu Hinweisen, die es nicht mehr gibt, so lange behalten
 VERGESSEN_TAGE = 120
 ANTWORTEN_MAX = 600
+# So viele Hinweise auf einmal (Dienst hinweise_antwort: „Alle als erledigt“, Auswahl in der Karte)
+MEHRERE_MAX = 500
 
 
 def zentrale_id(hid: str) -> str:
@@ -81,6 +83,40 @@ def antwort_neu(status: Any, spaeter: Any, heute: str, zeit: str, von: str = "ha
         a["status"] = "offen"
         a["spaeter"] = spaeter_sauber(spaeter, heute)
     return a
+
+
+def mehrere(antworten: dict[str, dict[str, Any]], eintraege: list[dict[str, Any]], bekannt: set[str], heute: str,
+            zeit: str) -> tuple[list[dict[str, Any]], list[str]]:
+    """Mehrere Hinweise auf einmal setzen (ab 1.8.0). eintraege: [{id, status, spaeter}] – je Hinweis ein eigener
+    Zustand, damit „Rückgängig“ jeden wieder dorthin stellt, wo er war. Erst wird alles geprüft: Ist ein Zustand
+    falsch, ändert sich nichts (ValueError). Hinweise, die es nicht mehr gibt, und solche, die schon so stehen, werden
+    übersprungen. Antwort: (geändert [{id, status, spaeter, vorher, alt}], fehlen [id]) – alt ist die Antwort davor."""
+    plan: list[tuple[str, dict[str, Any] | None]] = []
+    fehlen: list[str] = []
+    schon: set[str] = set()
+    for e in eintraege[:MEHRERE_MAX]:
+        hid = str((e or {}).get("id") or "").strip()
+        if not hid or hid in schon:
+            continue
+        schon.add(hid)
+        neu = antwort_neu(e.get("status"), e.get("spaeter"), heute, zeit)
+        if hid not in bekannt:
+            fehlen.append(hid)
+            continue
+        plan.append((hid, neu))
+    aus: list[dict[str, Any]] = []
+    for hid, neu in plan:
+        alt = antworten.get(hid)
+        vor, nach = stand(alt, heute), stand(neu, heute)
+        if (vor["status"], vor.get("spaeter", "")) == (nach["status"], nach.get("spaeter", "")):
+            continue
+        if neu is None:
+            antworten.pop(hid, None)
+        else:
+            antworten[hid] = {**neu, "gesehen": heute}
+        aus.append({"id": hid, "status": nach["status"], "spaeter": nach.get("spaeter", ""),
+                    "vorher": {"status": vor["status"], "spaeter": vor.get("spaeter", "")}, "alt": alt})
+    return aus, fehlen
 
 
 def stand(antwort: dict[str, Any] | None, heute: str) -> dict[str, Any]:

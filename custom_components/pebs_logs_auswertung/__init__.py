@@ -30,6 +30,7 @@ from .const import (
     DIENST_DIAGNOSE,
     DIENST_EINTRAG_ERLEDIGT,
     DIENST_HINWEIS_ANTWORT,
+    DIENST_HINWEISE_ANTWORT,
     DIENST_NEUSTART,
     DOMAIN,
     KARTE_URL,
@@ -41,6 +42,7 @@ from .const import (
     WS_DATEN,
 )
 from .hinweise import ALIAS as HINWEIS_ALIAS
+from .hinweise import MEHRERE_MAX as HINWEISE_MAX
 from .hinweise import STATUS as HINWEIS_STATUS
 from .koordinator import LogsAuswertung
 
@@ -58,6 +60,19 @@ SCHEMA_HINWEIS_ANTWORT = vol.Schema({
     vol.Required("id"): vol.All(cv.string, vol.Length(min=1, max=160)),
     vol.Required("status"): vol.In([*HINWEIS_STATUS, "spaeter", *HINWEIS_ALIAS]),
     vol.Optional("spaeter"): vol.Any(None, "", _datum),
+})
+_HINWEIS_ID = vol.All(cv.string, vol.Length(min=1, max=160))
+_HINWEIS_STATUS = vol.In([*HINWEIS_STATUS, "spaeter", *HINWEIS_ALIAS])
+# Mehrere Hinweise auf einmal: ids + status (alle gleich) oder eintraege (je Hinweis eigener Zustand, für „Rückgängig“)
+SCHEMA_HINWEISE_ANTWORT = vol.Schema({
+    vol.Optional("ids", default=list): vol.All(cv.ensure_list, vol.Length(max=HINWEISE_MAX), [_HINWEIS_ID]),
+    vol.Optional("status", default="erledigt"): _HINWEIS_STATUS,
+    vol.Optional("spaeter"): vol.Any(None, "", _datum),
+    vol.Optional("eintraege", default=list): vol.All(cv.ensure_list, vol.Length(max=HINWEISE_MAX), [vol.Schema({
+        vol.Required("id"): _HINWEIS_ID,
+        vol.Required("status"): _HINWEIS_STATUS,
+        vol.Optional("spaeter"): vol.Any(None, "", _datum),
+    })]),
 })
 # Der peBs Assistent hakt einen Hinweis ab, den Claude laut Rückfrage abhaken soll
 SCHEMA_EINTRAG_ERLEDIGT = vol.Schema({
@@ -124,6 +139,11 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         d = call.data
         return await (await _erlaubt(hass, call)).async_hinweis_antwort(d["id"], d["status"], d.get("spaeter") or None)
 
+    async def _hinweise_antwort(call: ServiceCall) -> ServiceResponse:
+        d = call.data
+        return await (await _erlaubt(hass, call)).async_hinweise_antwort(d["eintraege"], d["ids"], d["status"],
+                                                                         d.get("spaeter") or None)
+
     async def _eintrag_erledigt(call: ServiceCall) -> ServiceResponse:
         d = call.data
         return await (await _erlaubt(hass, call)).async_eintrag_erledigt(d["ziel"], d["auftrag"], d["grund"],
@@ -137,6 +157,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     hass.services.async_register(DOMAIN, DIENST_DATEN, _daten, schema=SCHEMA_DATEN, supports_response=nur)
     hass.services.async_register(DOMAIN, DIENST_DIAGNOSE, _diagnose, supports_response=nur)
     hass.services.async_register(DOMAIN, DIENST_HINWEIS_ANTWORT, _hinweis_antwort, schema=SCHEMA_HINWEIS_ANTWORT,
+                                 supports_response=optional)
+    hass.services.async_register(DOMAIN, DIENST_HINWEISE_ANTWORT, _hinweise_antwort, schema=SCHEMA_HINWEISE_ANTWORT,
                                  supports_response=optional)
     hass.services.async_register(DOMAIN, DIENST_EINTRAG_ERLEDIGT, _eintrag_erledigt, schema=SCHEMA_EINTRAG_ERLEDIGT,
                                  supports_response=optional)
