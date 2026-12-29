@@ -95,10 +95,10 @@ Durchsucht die Logs von Home Assistant nach Angriffsversuchen, Bremsen, Blockade
   - Suche: Supervisor über `homeassistant.update_entity` (je eine Entität von Kern und Apps lädt alle). Für den Marketplace
     gibt es keinen Dienst (eigene Repositories sieht er nur alle 48 Stunden nach) – `_marketplace_suchen` nutzt dessen
     Objekt (`runtime_data`, geprüft an 2026.12.4). Ändert Home Assistant das, steht nur ein Hinweis in der Karte.
-  - Offen (Stand 29.12.2026, 19:05): Im echten Home Assistant noch nicht gelaufen (dort seit 18:53 installiert, aktiv erst
-    nach dem nächsten Neustart). Danach `neustart` mit `aktion: suchen` prüfen: kein Hinweis in `updates.suche.hinweis`,
-    Dauer unter zwei Minuten. Geprüft ist der Ablauf bisher im HA-Kern 2026.2.3 mit Attrappen, das Installieren eines
-    Marketplace-Updates über `update.install` mit `version` auch im echten System.
+  - Suche im echten System geprüft am 29.12.2026, 19:13 (Neustart 19:07): alles gelesen, kein Hinweis, unter einer Minute.
+    Zwei Minuten nach dem Start lief dieselbe Suche in die Zeitgrenze, weil der Abgleich des Assistenten Home Assistant 29
+    Sekunden anhielt (behoben in Assistent 1.103.2). Über ha-mcp antwortet `suchen` erst nach dessen Wartezeit – danach
+    `stand` lesen. „Updates installieren und neu starten“ lief im echten System noch nicht (es war kein Update offen).
   - Installationen laufen in eigener Aufgabe (`_aufrufen`), damit Neuladen dieser Integration sie nicht abreißt.
 - Kein Neustart, den der Nutzer nicht ausgelöst hat, auch nicht nachts: Die Loop-Alarme hängen an Home Assistant.
 - `nach_start` erledigt alle Wünsche, egal wer neu gestartet hat. Verglichen wird mit `geladen` (beim Herunterfahren
@@ -125,9 +125,13 @@ Durchsucht die Logs von Home Assistant nach Angriffsversuchen, Bremsen, Blockade
 - Speicher: `daten["stillstand"]` {liste, speicher je Tag [Anzahl, Summe, längstes]}, 30 Tage. Dienst `daten` → `stillstand`.
 - Probe außerhalb von Home Assistant (29.12.2026): volles Aufräumen über 5 Mio. Objekte dauerte 1,12 s, nach `gc.freeze()`
   0,0 s. Das zeigt nur, dass die Größenordnung möglich ist – kein Beleg für das echte System.
-- Offen (Stand 29.12.2026, 19:05): 1.6.0 (mit der Messung aus 1.5.0) ist installiert, misst aber erst nach dem nächsten Neustart. Auswerten nach einigen
-  Stunden: `neustart` mit `aktion: stand` (war der Neustart schon?), dann `daten` → `stillstand` (Ursachen zählen, Marke `start`
-  getrennt betrachten), Ergebnis hier und in der CLAUDE.md des peBs Assistenten (Abschnitt „Werte der Entitäten“) eintragen.
+- Erste Messung (29.12.2026, 19:06–19:12, nach dem Neustart 19:07): zwei Ursachen. **Speicher:** volle Runden dauern
+  2,5–2,95 s und halten alles an, genau die Länge der früheren Stillstände – Verdacht damit belegt; wie oft das im
+  Alltag vorkommt, zeigt erst eine längere Messung. **Programm:** peBs Assistent 29,1 s (Zahlungsabgleich) und 10 s
+  (`kosten_belege`) → 1.103.2; dazu kurz nach dem Start peBs Kontoauszüge (`buchungen.suchen` 5,2 s), Functions Board (6,2 s,
+  fremd), peBs Hausanalyse (`zeilen_aus_statistik` 4 s). Viele kurze um 1–2 s ohne eigene Stelle: Last in anderen Threads.
+- Offen: nach dem nächsten Neustart prüfen, ob der Abgleich (gut 2 Minuten nach dem Start) verschwunden ist, und nach
+  einigen Stunden `daten` → `stillstand` außerhalb der ersten 10 Minuten auswerten.
 - Bestätigt sich der Verdacht: Abhilfe wäre `gc.freeze()` nach dem Start (nimmt die dauerhaften Daten aus dem Aufräumen)
   bzw. weniger Daten im Speicher der Integrationen. Das ändert das Verhalten von ganz Home Assistant – nur mit Ja des Nutzers.
 
