@@ -1,6 +1,15 @@
 auswerten:
 
 daten:
+  fields:
+    hinweis:
+      example: verbindung:tuya_local
+      selector:
+        text:
+    neustart:
+      example: "2026-01-02T03:04:05+01:00"
+      selector:
+        text:
 
 diagnose:
 
@@ -54,3 +63,37 @@ eintrag_erledigt:
     ziele:
       selector:
         object:
+
+neustart:
+  fields:
+    aktion:
+      required: true
+      default: stand
+      selector:
+        select:
+          translation_key: neustart_aktion
+          options:
+            - stand
+            - wunsch
+            - zurueckziehen
+            - arbeite
+            - fertig
+            - ausfuehren
+    chat:
+      example: Fahrtenbuch erweitern
+      selector:
+        text:
+    was:
+      example: peBs Fahrtenbuch 1.19.0
+      selector:
+        text:
+    minuten:
+      selector:
+        number:
+          min: 1
+          max: 120
+          mode: box
+          unit_of_measurement: min
+    trotzdem:
+      selector:
+        boolean:

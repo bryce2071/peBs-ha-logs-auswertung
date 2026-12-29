@@ -4,7 +4,7 @@
  * und Namen), Änderungen über die Dienste der Integration. Diagramme: eigenes SVG mit Tooltip und Tabellenansicht.
  * Optionen: tab (Start-Reiter: hinweise, sicherheit, tempo, neustarts, flut), titel.
  */
-const VERSION = "1.3.2";
+const VERSION = "1.4.0";
 const DOMAIN = "pebs_logs_auswertung";
 const HERKUNFT = "peBs Logs-Auswertung";
 const STATUS_SENSOR = "sensor.pebs_logs_status";
@@ -2788,7 +2788,7 @@ class PebsLogsAuswertungKarte extends HTMLElement {
     else inhalt = this[`_tab_${this._tab}`]?.() ?? "";
     const offen = d?.offen || 0;
     const cz = PebsWeitergeben.claudeJeReiter(this, HERKUNFT, TABS.map((t) => t[0])); // Fragen an Claude je Reiter (ältere ohne Reiter beim ersten)
-    const tabs = TABS.map(([k, t, i]) => `<button class="tab ${k === this._tab ? "an" : ""}" data-tab="${k}"><ha-icon icon="${i}"></ha-icon><span>${t}</span>${k === "hinweise" && offen ? `<span class="zahl">${offen}</span>` : ""}${PebsWeitergeben.claudeZahl(this, cz[k])}</button>`).join("");
+    const tabs = TABS.map(([k, t, i]) => `<button class="tab ${k === this._tab ? "an" : ""}" data-tab="${k}"><ha-icon icon="${i}"></ha-icon><span>${t}</span>${k === "hinweise" && offen ? `<span class="zahl">${offen}</span>` : ""}${k === "neustarts" && d?.zentrale?.wuensche?.length ? `<span class="zahl" title="So viele Chats warten auf einen Neustart">${d.zentrale.wuensche.length}</span>` : ""}${PebsWeitergeben.claudeZahl(this, cz[k])}</button>`).join("");
     const zustand = this._hass?.states[STATUS_SENSOR]?.state || d?.status?.zustand || "–";
     const quellen = Object.values(d?.status?.quellen || {}).filter((q) => q && typeof q === "object");
     const gelesen = quellen.filter((q) => q.ok).length;
@@ -2807,7 +2807,7 @@ class PebsLogsAuswertungKarte extends HTMLElement {
         <div class="meldung" hidden></div>
         <div class="inhalt">${inhalt}</div>
         <div class="tooltip" hidden></div>
-        <div class="fuss">Die Auswertung liest nur – am System wird nichts verändert. · v${VERSION}</div>
+        <div class="fuss">Die Auswertung liest nur. Neu gestartet wird nur, wenn du es auslöst. · v${VERSION}</div>
       </ha-card>`;
     this._verdrahten();
     this._meldungZeigen();
@@ -2839,8 +2839,9 @@ class PebsLogsAuswertungKarte extends HTMLElement {
       "<b>Was hier passiert:</b> Die Integration liest mit, was Home Assistant als Warnung oder Fehler ins Log schreibt, und holt regelmäßig die Journale von System, Supervisor und Apps. Daraus werden Hinweise: abgewiesene Anmeldungen, Bremsen und Blockaden, Verbindungsprobleme, Fehler in Automationen, Datenbank, Hardware und alles, was vor einem Update zu tun ist.",
       "<b>Ein Hinweis je Ursache</b> – nicht je Logzeile. Dieselbe Meldung hundertmal ergibt einen Hinweis mit Zähler, Verlauf der letzten 14 Tage und Beispielen. Steht 14 Tage nichts mehr dazu im Log, verschwindet er von selbst.",
       "<b>Hinweise abhaken:</b> wie „Zu tun“ im peBs Assistenten – links der Kreis (erledigt), darunter die Auswahl mit „zu prüfen“, „zu klären“, „wartet auf Antwort“, „später …“ und den Abschlüssen. <b>„Erledigt“ und „nichts zu tun“</b> gelten für das, was bisher im Log stand: Tritt es danach wieder auf, kommt der Hinweis zurück („wieder da“). <b>„Ignoriert“ und „nein – mache ich nicht“</b> bleiben abgeschlossen, egal wie oft es wieder auftritt.",
+      "<b>Umsetzen lassen (neu in 1.4):</b> an jedem offenen Hinweis und an jedem auffälligen Neustart. Der Knopf öffnet einen neuen Chat mit Claude, in dem der Auftrag schon steht – nur noch absenden. Claude holt sich die Einzelheiten selbst, behebt die Ursache und hakt den Hinweis ab. Der Auftrag liegt auch in der Zwischenablage, falls der Text im Chat fehlt.",
       "<b>Beim ersten Einrichten</b> wird einmal nachgelesen, was Home Assistant vorher schon als Warnung oder Fehler ins Journal geschrieben hat – so stehen z. B. abgewiesene Anmeldungen der letzten Stunden gleich da. Danach wird laufend mitgeschrieben.",
-      "<b>Nur lesen:</b> Es werden keine Zugangsdaten gebraucht, nichts gesperrt, nichts gelöscht und nichts neu gestartet. Was zu tun ist, steht als Schritte am Hinweis.",
+      "<b>Nur lesen:</b> Es werden keine Zugangsdaten gebraucht, nichts gesperrt und nichts gelöscht. Neu gestartet wird nur, wenn du es in der Neustart-Zentrale (Reiter „Neustarts“) auslöst. Was zu tun ist, steht als Schritte am Hinweis.",
       "<b>Nur für Administratoren:</b> Logs enthalten Adressen und Namen. Die Sensoren zeigen deshalb nur Zahlen; Beispiele aus dem Log stehen nur in dieser Karte. Passwörter, Schlüssel und lange Zeichenketten werden in Beispielen unkenntlich gemacht.",
       "<b>Keine Handy-Meldungen:</b> Alles steht hier zum Nachlesen. Wer doch eine Meldung möchte, nimmt den Sensor „Offene Hinweise“ in einer eigenen Automation.",
       "<b>Aktualisieren</b> liest die Journale sofort. Einstellen lässt sich unter Einstellungen → Geräte &amp; Dienste → peBs Logs-Auswertung → Konfigurieren, welche Journale gelesen werden und wie oft.",
@@ -2887,6 +2888,28 @@ class PebsLogsAuswertungKarte extends HTMLElement {
         if (r.text) this._meldung(r.text);
         return true;
       });
+    }
+    if (a === "umsetzen") { // Link öffnet den neuen Chat; der Auftrag liegt zusätzlich in der Zwischenablage
+      const ok = await PebsWeitergeben.kopieren(el.dataset.auftrag);
+      this._meldung(ok ? "Auftrag kopiert. Im neuen Claude-Chat absenden – fehlt der Text dort, einfach einfügen." : "Der neue Claude-Chat öffnet sich mit dem Auftrag.");
+      return undefined;
+    }
+    if (a === "z-start" || a === "z-trotzdem") {
+      if (!this._zSicher) { this._zSicher = a; this._render(); return undefined; }
+      this._zLaeuft = true;
+      this._render();
+      const r = await this._dienst("neustart", { aktion: "ausfuehren", trotzdem: this._zSicher === "z-trotzdem" });
+      this._zSicher = null;
+      this._zLaeuft = false;
+      if (r?.text) this._meldung(r.text);
+      this._render();
+      return undefined;
+    }
+    if (a === "z-nein") { this._zSicher = null; this._render(); return undefined; }
+    if (a === "z-weg") {
+      const r = await this._dienst("neustart", { aktion: el.dataset.art, chat: el.dataset.chat });
+      if (r?.text) this._meldung(r.text);
+      return undefined;
     }
     if (a && a.startsWith("n-")) {
       if (a === "n-auf") { const k = el.dataset.id; if (this._nAuf.has(k)) this._nAuf.delete(k); else this._nAuf.add(k); }
@@ -3092,6 +3115,7 @@ class PebsLogsAuswertungKarte extends HTMLElement {
         <p>${esc(h.text)}</p>${tun}
         ${this._hDetailsHtml(h, hid)}
         <div class="chips h-chips">${chips}</div>
+        ${zu ? "" : `<div class="knoepfe">${this._umsetzen(`den Hinweis „${h.titel}“`, `hinweis: ${hid}`, `Wenn es behoben ist, hak ihn mit ${DOMAIN}.hinweis_antwort ab (id: ${hid}, status: erledigt).`)}</div>`}
         ${this._hSpaeter?.id === hid ? this._hSpaeterHtml(hid) : ""}
         ${wg}${this._verbundHtml(`hinweis:${hid}`)}</div></div>`;
   }
@@ -3255,6 +3279,45 @@ class PebsLogsAuswertungKarte extends HTMLElement {
 
   // ------------------------------------------------------------------ Reiter: Neustarts
 
+  /* „Umsetzen lassen“ (wie in peBs Update-Überwachung): öffnet einen neuen Claude-Chat mit fertigem Auftrag. Claude holt
+     sich die Einzelheiten selbst aus Home Assistant – im Auftrag stehen keine Logzeilen. */
+  _umsetzen(was, abruf, ende) {
+    const auftrag = `Sieh dir in meinem Home Assistant ${was} aus „peBs Logs-Auswertung“ an, finde die Ursache und behebe sie. Einzelheiten holst du mit dem Dienst ${DOMAIN}.daten (${abruf}). Liegt es an einer meiner peBs-Integrationen, ändere sie, teste, veröffentliche und installiere die neue Version. Starte Home Assistant nicht selbst neu, sondern trag den Neustart mit ${DOMAIN}.neustart (aktion: wunsch, chat, was) in die Neustart-Zentrale ein. ${ende}`;
+    return `<a class="knopf klein" data-aktion="umsetzen" data-auftrag="${esc(auftrag)}" href="https://claude.ai/new?q=${encodeURIComponent(auftrag)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none"><ha-icon icon="mdi:auto-fix"></ha-icon>Umsetzen lassen</a>`;
+  }
+
+  /* Neustart-Zentrale: Wünsche der Claude-Chats, wer noch arbeitet, ein Knopf für alle und wie der letzte lief. */
+  _zentrale() {
+    const z = this._d.zentrale;
+    if (!z) return "";
+    const w = z.wuensche || [];
+    const fest = (z.hindernisse || []).filter((h) => h.fest);
+    const arbeit = z.arbeit || [];
+    const l = z.letzter || {};
+    const zeile = (icon, kopf, text, art, chat) => `<div class="z-zeile"><ha-icon icon="${icon}"></ha-icon><div class="z-text"><b>${esc(kopf)}</b><div class="klein">${text}</div></div><button class="link" data-aktion="z-weg" data-art="${art}" data-chat="${esc(chat)}">entfernen</button></div>`;
+    const wuensche = w.map((x) => zeile("mdi:restart-alert", x.chat, `${(x.was || []).map(esc).join(", ")} · ${esc(zeitpunkt(x.zeit))}`, "zurueckziehen", x.chat)).join("");
+    const arbeiten = arbeit.map((x) => zeile("mdi:progress-wrench", `${x.chat} arbeitet noch`, `${x.was ? `${esc(x.was)} · ` : ""}höchstens bis ${esc(String(x.bis).slice(11, 16))} Uhr`, "fertig", x.chat)).join("");
+    let knopf;
+    if (this._zLaeuft) knopf = `<div class="z-stand"><ha-icon icon="mdi:progress-clock"></ha-icon>Neustart wird angestoßen …</div>`;
+    else if (fest.length) knopf = `<div class="z-stand ernst"><ha-icon icon="mdi:hand-back-right-outline"></ha-icon>${fest.map((h) => esc(h.text)).join(" ")} Danach geht der Neustart wieder.</div>`;
+    else if (this._zSicher) knopf = `<div class="z-stand">Home Assistant ist dann etwa ${esc(minuten((this._d.neustarts || [])[0]?.normal?.dauer || 215))} Minuten nicht da. Sind alle Chats fertig?</div><div class="z-knoepfe"><button class="knopf" data-aktion="${this._zSicher}"><ha-icon icon="mdi:restart"></ha-icon>Ja, neu starten</button><button class="knopf flach" data-aktion="z-nein">Nein</button></div>`;
+    else knopf = `<div class="z-knoepfe"><button class="knopf ${w.length && !arbeit.length ? "" : "flach"}" data-aktion="${arbeit.length ? "z-trotzdem" : "z-start"}"><ha-icon icon="mdi:restart"></ha-icon>${arbeit.length ? "Trotzdem neu starten" : "Jetzt neu starten"}</button></div>`;
+    const fehlt = l.nicht_da || [];
+    const ergebnis = l.hoch ? `<div class="z-ergebnis"><ha-icon icon="${fehlt.length ? "mdi:alert-circle-outline" : "mdi:check-circle-outline"}" style="color:${fehlt.length ? STATUS.ernst : STATUS.gut}"></ha-icon><div class="z-text"><b>Letzter Neustart ${esc(zeitpunkt(l.hoch))}</b><div class="klein">${fehlt.length ? `${l.endgueltig ? "Nicht wieder da" : "Noch nicht da"}: ${fehlt.map((x) => esc(x.name)).join(", ")}.` : "Alles wieder da."}${l.endgueltig ? "" : " Endgültig geprüft wird zehn Minuten nach dem Start."}${(l.erledigt || []).length ? ` Erledigt für: ${l.erledigt.map((x) => esc(x.chat)).join(", ")}.` : ""}${(l.gefragt || []).length ? " Claude sieht sich den Neustart an – die Antwort steht unten am Eintrag." : ""}</div></div></div>` : "";
+    return `<div class="zentrale"><h3><ha-icon icon="mdi:source-merge"></ha-icon>Neustart-Zentrale${w.length ? ` <span class="zahl">${w.length}</span>` : ""}</h3>
+      ${w.length ? `<div class="klein">${mz(w.length, "Chat wartet", "Chats warten")} auf einen Neustart – einer reicht für alle.</div>` : `<div class="klein">Kein Chat wartet auf einen Neustart.</div>`}
+      ${wuensche}${arbeiten}${knopf}${ergebnis}
+      ${this._hilfe("zentrale", "Erklärung: So funktioniert die Neustart-Zentrale (neu in 1.4)", [
+        "<b>Wozu:</b> Arbeitest du in mehreren Chats gleichzeitig, startet keiner mehr selbst neu. Jeder Chat trägt hier nur ein, wofür er einen Neustart braucht. Du startest einmal für alle.",
+        "<b>„Arbeitet noch“</b> meldet ein Chat, der gerade mitten in einer Installation steckt. Das läuft von selbst ab, falls er sich nicht zurückmeldet. Mit „Trotzdem neu starten“ kannst du es übergehen.",
+        "<b>Update oder Backup:</b> Läuft gerade eines, geht der Neustart nicht – auch nicht mit „Trotzdem“. Hat die Konfiguration einen Fehler, startet Home Assistant ebenfalls nicht neu und der Grund steht hier.",
+        "<b>Im Chat geht es auch:</b> Schreib „jetzt neu starten“, dann löst Claude denselben Neustart mit denselben Prüfungen aus.",
+        "<b>Danach</b> wird verglichen, ob alle Integrationen von vorher wieder laufen – nach anderthalb und endgültig nach zehn Minuten.",
+        "<b>Kein Neustart von selbst:</b> Auch nachts nicht, damit Alarme nicht unbemerkt ausfallen. Offene Wünsche bleiben 14 Tage stehen; die orange Zahl erinnert daran.",
+        `<b>Claude sieht nach:</b> War ein Neustart langsam oder unerwartet, fehlt etwas oder gibt es eine neue Warnung, geht nach zehn Minuten eine Frage an Claude – höchstens drei am Tag, dieselbe Sache nur einmal in 7 Tagen. Zurzeit ist das <b>${z.claude ? "eingeschaltet" : "ausgeschaltet"}</b> (Einstellungen → Geräte &amp; Dienste → peBs Logs-Auswertung → Konfigurieren).`,
+      ])}</div>`;
+  }
+
   _tab_neustarts() {
     const alle = this._d.neustarts || [];
     const hilfe = this._hilfe("neustarts", "Erklärung: So funktioniert die Neustart-Liste", [
@@ -3265,7 +3328,7 @@ class PebsLogsAuswertungKarte extends HTMLElement {
       "<b>Eintrag antippen</b> zeigt beide Zeiten im Vergleich, die langsamsten Integrationen, was seit dem letzten Start neu ist und die passenden Zeilen aus dem Log.",
       "<b>Zeitpunkt:</b> Ein neuer Neustart erscheint etwa zwei Minuten, nachdem Home Assistant wieder läuft. Ältere Neustarts werden beim ersten Mal nachgelesen, so weit das Journal des Supervisors reicht – ohne Ladezeiten und ohne „neu seit dem letzten Start“.",
     ]);
-    if (!alle.length) return `<div class="willkommen"><ha-icon icon="mdi:restart"></ha-icon><h3>Noch kein Neustart erfasst</h3><p>Der nächste Neustart steht hier etwa zwei Minuten, nachdem Home Assistant wieder läuft.</p></div>${hilfe}`;
+    if (!alle.length) return `${this._zentrale()}<div class="willkommen"><ha-icon icon="mdi:restart"></ha-icon><h3>Noch kein Neustart erfasst</h3><p>Der nächste Neustart steht hier etwa zwei Minuten, nachdem Home Assistant wieder läuft.</p></div>${hilfe}`;
     const letzter = alle[0];
     const heute = tagIso(new Date());
     const woche = tagPlus(-6);
@@ -3291,7 +3354,7 @@ class PebsLogsAuswertungKarte extends HTMLElement {
       return kopf + this._neustart(n, max);
     }).join("");
     const wahl = `<div class="bereich-wahl"><button class="pchip ${this._nNurLangsam ? "" : "an"}" data-aktion="n-filter" data-wert="alle">Alle <span class="zahl">${alle.length}</span></button><button class="pchip ${this._nNurLangsam ? "an" : ""}" data-aktion="n-filter" data-wert="langsam"><ha-icon icon="mdi:tortoise"></ha-icon>Nur langsame <span class="zahl">${langsame.length}</span></button></div>`;
-    return `${kacheln}${diagramm}<h3>Alle Neustarts</h3>${wahl}${zeilen || `<div class="leer klein">Kein Neustart war langsamer als sonst 👍</div>`}
+    return `${this._zentrale()}${kacheln}${diagramm}<h3>Alle Neustarts</h3>${wahl}${zeilen || `<div class="leer klein">Kein Neustart war langsamer als sonst 👍</div>`}
       ${liste.length > zeigen.length ? `<button class="aufklapp fuss-knopf grau" data-aktion="n-mehr" data-pebs-weiter><span>${mz(Math.min(NEUSTARTS_SEITE, liste.length - zeigen.length), "weiteren", "weitere")} zeigen</span><ha-icon icon="mdi:chevron-down"></ha-icon></button>` : ""}
       ${hilfe}`;
   }
@@ -3326,9 +3389,12 @@ class PebsLogsAuswertungKarte extends HTMLElement {
     const laden = n.laden?.length ? `<div class="h-teil"><div class="h-teil-kopf"><ha-icon icon="mdi:puzzle-outline"></ha-icon>Am längsten geladen</div>${this._balken(n.laden.map(([name, s]) => ({ name, wert: s })), { fmt: sek, nameBreite: 150, breite: this._w - 24 })}</div>` : "";
     const neu = n.neu?.length ? `<div class="h-teil"><div class="h-teil-kopf"><ha-icon icon="mdi:package-up"></ha-icon>Neu seit dem Start davor</div><div class="chips">${n.neu.map((x) => `<span class="chip breit-chip">${esc(x.name)} ${x.von ? `${esc(x.von)} → ` : ""}${esc(x.auf)}</span>`).join("")}</div></div>` : "";
     const log = a?.log?.length ? `<details class="tabelle"><summary>Zeilen aus dem Log (${a.log.length})</summary>${a.log.map((z) => `<div class="h-log"><span class="t-datum">${esc(String(z.zeit).slice(11, 19))}</span><pre>${esc(z.text)}</pre></div>`).join("")}</details>` : "";
+    const wg = PebsWeitergeben.knoepfe(this, { id: `neustart:${n.fertig}`, titel: `Neustart am ${zeitpunkt(n.zeit)} Uhr`, text: PebsWeitergeben.text(`Dauer ${minuten(n.dauer)} min${n.normal ? ` (normal ${minuten(n.normal.dauer)} min)` : ""}`, a?.kurz || "", neu ? `Neu: ${n.neu.map((x) => `${x.name} ${x.auf}`).join(", ")}` : ""), quelle: HERKUNFT, tags: ["Home Assistant"] });
+    const beheben = n.langsam || n.art === "unerwartet" || n.art === "abgebrochen" || (n === this._d.neustarts[0] && this._d.zentrale?.letzter?.nicht_da?.length)
+      ? `<div class="knoepfe">${this._umsetzen(`den auffälligen Neustart vom ${zeitpunkt(n.zeit)} Uhr`, `neustart: ${n.fertig}`, "War es nur einmalig oder harmlos, sag das und ändere nichts.")}</div>` : "";
     return `<div class="n-details"><div class="n-phasen">${phase("Herunterfahren", "mdi:power-sleep", f[3], n.beenden, n.beenden === null ? 0 : n.normal?.beenden)}${phase("Starten", "mdi:rocket-launch-outline", f[0], n.starten, n.normal?.starten)}</div>
       ${n.anfang_fehlt && n.beenden === null ? `<div class="klein">Der Beginn stand nicht mehr im Journal – gezählt ist nur das Starten.</div>` : ""}
-      ${punkte}${neu}${laden}${log}<div class="klein n-fertig">Fertig um ${esc(n.fertig.slice(11, 19))} Uhr</div></div>`;
+      ${punkte}${neu}${laden}${log}<div class="klein n-fertig">Fertig um ${esc(n.fertig.slice(11, 19))} Uhr</div>${beheben}${wg}</div>`;
   }
 
   // ------------------------------------------------------------------ Reiter: Log-Flut
@@ -3467,6 +3533,13 @@ class PebsLogsAuswertungKarte extends HTMLElement {
       .aufklapp.fuss-knopf { width: 100%; box-sizing: border-box; justify-content: flex-end; gap: 2px; margin: 8px 0 14px; padding: 6px 10px; border-radius: 8px; background: color-mix(in srgb, var(--ink) ${dunkel ? 10 : 6}%, transparent); color: var(--ink2); font-size: 12px; font-weight: 600; text-align: right; }
       .aufklapp.fuss-knopf ha-icon { --mdc-icon-size: 18px; color: var(--ink2); flex: none; }
       .n-tag { color: var(--ink2); margin: 14px 0 4px; }
+      .zentrale { border: 1px solid var(--rand); border-left: 4px solid var(--akzent); border-radius: 10px; padding: 10px 12px; margin: 0 0 14px; }
+      .zentrale h3 { margin: 0 0 4px; display: flex; align-items: center; gap: 6px; }
+      .z-zeile, .z-ergebnis { display: flex; align-items: flex-start; gap: 8px; padding: 8px 0; border-top: 1px solid var(--rand); margin-top: 6px; }
+      .z-zeile > ha-icon, .z-ergebnis > ha-icon { --mdc-icon-size: 20px; flex: none; color: var(--akzent); }
+      .z-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+      .z-stand { margin-top: 10px; display: flex; gap: 8px; align-items: center; } .z-stand.ernst ha-icon { color: ${STATUS.ernst}; flex: none; }
+      .z-knoepfe { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 4px; } .z-knoepfe .knopf { min-height: 40px; }
       .neustart { border: 1px solid var(--rand); border-left: 3px solid ${STATUS.gut}; border-radius: 10px; margin: 6px 0; }
       .neustart.langsam { border-left-color: ${STATUS.ernst}; background: color-mix(in srgb, ${STATUS.ernst} 7%, transparent); } .neustart.kritisch { border-left-color: ${STATUS.kritisch}; }
       .n-kopf { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; cursor: pointer; }

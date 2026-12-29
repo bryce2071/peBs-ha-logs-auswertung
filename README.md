@@ -3,7 +3,8 @@
 Durchsucht die Logs von Home Assistant nach **Angriffsversuchen, Bremsen, Blockaden und Fehlern** und zeigt das
 Ergebnis als Hinweise zum Abhaken – ein Hinweis je Ursache, nicht je Logzeile.
 
-Die Integration liest nur. Sie braucht keine Zugangsdaten, sperrt nichts, löscht nichts und startet nichts neu.
+Die Integration liest nur. Sie braucht keine Zugangsdaten, sperrt nichts und löscht nichts. Neu gestartet wird Home
+Assistant nur, wenn du es über die Neustart-Zentrale auslöst.
 
 ## Was ausgewertet wird
 
@@ -46,23 +47,31 @@ genau dieser Zeit untersucht: worauf gewartet wurde, welche Integration länger 
 und was beim Herunterfahren hing. Mit Supervisor werden ältere Neustarts beim ersten Mal aus dessen Journal
 nachgelesen. Gespeichert bleiben die letzten 300.
 
+## Neustart-Zentrale
+
+Arbeiten mehrere Claude-Chats gleichzeitig, startet keiner selbst neu: Jeder trägt mit dem Dienst `neustart` seinen
+Wunsch ein, du startest im Reiter „Neustarts“ einmal für alle. Läuft ein Update oder Backup, geht der Neustart nicht.
+Danach wird verglichen, ob alle Integrationen wieder laufen. Auf Wunsch geht nach einem auffälligen Neustart eine Frage
+an Claude (über peBs Assistent).
+
 ## Datenschutz
 
 Logs enthalten Adressen und Namen. Karte und Dienste sind deshalb **nur für Administratoren**; die Sensoren zeigen
 nur Zahlen. In Beispielen aus dem Log werden Passwörter, Schlüssel und lange Zeichenketten unkenntlich gemacht.
-Gespeichert wird im Konfigurationsordner (`.storage`), höchstens 30 Tage zurück (Neustarts: die letzten 300). Nichts verlässt Home Assistant.
+Gespeichert wird im Konfigurationsordner (`.storage`), höchstens 30 Tage zurück (Neustarts: die letzten 300). Nichts verlässt Home Assistant, außer du schaltest „Auffällige Neustarts von Claude ansehen lassen“ ein (Standard: aus) oder tippst auf „Umsetzen lassen“ bzw. „Claude fragen“.
 
 ## Entitäten
 
 - `sensor.pebs_logs_offene_hinweise` – Zahl der offenen Hinweise (Attribute: Warnungen, zu prüfen, zur Info)
 - `sensor.pebs_logs_abgewiesene_anmeldungen` – abgewiesene Anmeldungen heute
 - `sensor.pebs_logs_warnungen_fehler` – Warnungen und Fehler heute
+- `sensor.pebs_logs_neustart_wuensche` – wie viele Chats auf einen Neustart warten
 - `sensor.pebs_logs_status` – bereit / holt
 - `button.pebs_logs_auswerten` – Journale jetzt lesen
 
 ## Dienste
 
-`auswerten`, `daten`, `diagnose`, `hinweis_antwort`, `eintrag_erledigt` (für den peBs Assistenten).
+`auswerten`, `daten`, `diagnose`, `hinweis_antwort`, `eintrag_erledigt` (für den peBs Assistenten), `neustart` (Neustart-Zentrale).
 
 ## Einrichten
 

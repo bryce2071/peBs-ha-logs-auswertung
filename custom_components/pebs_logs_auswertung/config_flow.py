@@ -9,7 +9,7 @@ from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResu
 from homeassistant.core import callback
 from homeassistant.helpers import selector
 
-from .const import CONF_APPS, CONF_INTERVALL, CONF_SYSTEM, DOMAIN, NAME, STANDARD
+from .const import CONF_APPS, CONF_CLAUDE, CONF_INTERVALL, CONF_SYSTEM, DOMAIN, NAME, STANDARD
 
 
 def _schema(werte: dict[str, Any]) -> vol.Schema:
@@ -19,13 +19,15 @@ def _schema(werte: dict[str, Any]) -> vol.Schema:
         vol.Optional(CONF_INTERVALL, default=int(werte[CONF_INTERVALL])): selector.NumberSelector(
             selector.NumberSelectorConfig(min=5, max=240, step=5, mode=selector.NumberSelectorMode.BOX,
                                           unit_of_measurement="min")),
+        vol.Optional(CONF_CLAUDE, default=bool(werte[CONF_CLAUDE])): selector.BooleanSelector(),
     })
 
 
 def _bereinigen(eingabe: dict[str, Any]) -> dict[str, Any]:
     return {CONF_SYSTEM: bool(eingabe.get(CONF_SYSTEM, STANDARD[CONF_SYSTEM])),
             CONF_APPS: bool(eingabe.get(CONF_APPS, STANDARD[CONF_APPS])),
-            CONF_INTERVALL: min(240, max(5, int(eingabe.get(CONF_INTERVALL) or STANDARD[CONF_INTERVALL])))}
+            CONF_INTERVALL: min(240, max(5, int(eingabe.get(CONF_INTERVALL) or STANDARD[CONF_INTERVALL]))),
+            CONF_CLAUDE: bool(eingabe.get(CONF_CLAUDE, STANDARD[CONF_CLAUDE]))}
 
 
 class LogsConfigFlow(ConfigFlow, domain=DOMAIN):

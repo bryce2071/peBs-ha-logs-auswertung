@@ -15,7 +15,7 @@ from homeassistant.const import (
     EVENT_HOMEASSISTANT_STOP,
     __version__ as HA_VERSION,
 )
-from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
+from homeassistant.core import CALLBACK_TYPE, Context, Event, HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_send
@@ -24,16 +24,19 @@ from homeassistant.helpers.storage import Store
 from homeassistant.loader import async_get_loaded_integration
 from homeassistant.util import dt as dt_util
 
-from . import auswertung, hinweise, neustarts, quellen, zeilen
+from . import auswertung, hinweise, neustarts, quellen, zeilen, zentrale
 from .const import (
     ABRUF_ZEIT_LANG_S,
+    CLAUDE_FRAGE,
     CONF_APPS,
+    CONF_CLAUDE,
     CONF_INTERVALL,
     CONF_SYSTEM,
     CORE_EINMAL,
     DOMAIN,
     LEEREN_S,
     LOGGER_NAME,
+    NACHKONTROLLE_S,
     NAME,
     NEUSTARTS_EINMAL,
     NEUSTARTS_VERSUCHE,
@@ -102,6 +105,7 @@ class LogsAuswertung:
         self.namen: dict[str, str] = {}  # Kennung → Name der geladenen Integrationen
         self._lauf: dict[str, Any] | None = None  # der gerade erlebte Start, bis er in der Liste steht
         self._ausloeser: str | None = None
+        self._frisch_gestartet: float | None = None  # Home Assistant ist gerade neu gestartet (nicht nur neu geladen)
         self._neustarts_karte: list[dict[str, Any]] = []
 
     # ------------------------------------------------------------ Grundlagen
@@ -144,6 +148,7 @@ class LogsAuswertung:
 
     async def async_start(self) -> None:
         self.daten = auswertung.ergaenzen(await self.speicher.async_load())
+        zentrale.ergaenzen(self.daten["zentrale"])
         merker = self.hass.data.setdefault(DOMAIN, {})
         jetzt = time.time()
         self._umfeld_bilden()
@@ -180,6 +185,7 @@ class LogsAuswertung:
     def _gestartet(self, _event: Event) -> None:
         self._start_ab = None
         self._lauf = {"fertig": time.time()}
+        self._frisch_gestartet = time.time()
         self._abmelden.append(async_call_later(self.hass, START_WARTEN_S, self._nach_start))
 
     # ------------------------------------------------------------ Neustarts
@@ -197,6 +203,8 @@ class LogsAuswertung:
     def _beendet(self, _event: Event) -> None:
         """Home Assistant fährt herunter: Zeitpunkt merken (gespeichert wird mit dem letzten Schreiben)."""
         self.daten["stopp"] = {"zeit": time.time(), "wer": self._ausloeser}
+        self.daten["zentrale"]["geladen"] = {e.entry_id: e.title or e.domain for e in
+                                             self.hass.config_entries.async_entries() if e.state.value == "loaded"}
         self.speicher.async_delay_save(lambda: self.daten, 0)
 
     async def _lauf_ergaenzen(self) -> None:
@@ -281,6 +289,10 @@ class LogsAuswertung:
             await self._lauf_ergaenzen()
         except Exception as err:  # noqa: BLE001 – ohne diese Angaben bleibt der Neustart aus dem Journal
             _LOGGER.debug("Angaben zum Neustart nicht gelesen: %s", err)
+        if frisch := self._frisch_gestartet:
+            self._frisch_gestartet = None
+            zentrale.nach_start(self.daten["zentrale"], frisch, time.time(), self._eintraege())
+            self._abmelden.append(async_call_later(self.hass, NACHKONTROLLE_S, self._nachkontrolle))
         await self.async_auswerten("Start")
 
     async def async_stop(self) -> None:
@@ -295,6 +307,130 @@ class LogsAuswertung:
             self._start_ab = None
         self._leeren()
         await self.speicher.async_save(self.daten)
+
+    # ------------------------------------------------------------ Neustart-Zentrale (ab 1.4.0)
+
+    @callback
+    def _eintraege(self) -> dict[str, str]:
+        """Zustand aller eingerichteten Integrationen, ohne ausgeschaltete: Kennung → loaded, setup_retry …"""
+        return {e.entry_id: str(e.state.value) for e in self.hass.config_entries.async_entries()
+                if e.disabled_by is None}
+
+    @callback
+    def _backup_laeuft(self) -> bool:
+        for e in er.async_get(self.hass).entities.values():
+            if e.platform == "backup" and e.unique_id == "backup_manager_state":
+                st = self.hass.states.get(e.entity_id)
+                return st is not None and st.state not in ("idle", "unknown", "unavailable")
+        return False
+
+    @callback
+    def _updates_laufen(self) -> list[str]:
+        return [str(s.attributes.get("title") or s.name) for s in self.hass.states.async_all("update")
+                if s.attributes.get("in_progress") not in (None, False)]
+
+    @callback
+    def _hindernisse(self) -> list[dict[str, Any]]:
+        return zentrale.hindernisse(self.daten["zentrale"], time.time(), self._backup_laeuft(), self._updates_laufen())
+
+    @callback
+    def _zentrale_zeigen(self) -> dict[str, Any]:
+        """Für Karte und Dienst: Wünsche, wer noch arbeitet, was dagegen spricht und wie der letzte Neustart lief."""
+        z = self.daten["zentrale"]
+        zentrale.aufraeumen(z, time.time())
+
+        def zeit(x: float | None) -> str:
+            return auswertung.iso(x, self.tz)
+
+        letzter = z["letzter"]
+        return {
+            "wuensche": [{**w, "zeit": zeit(w["zeit"])} for w in z["wuensche"]],
+            "arbeit": [{**a, "bis": zeit(a["bis"])} for a in z["arbeit"]],
+            "hindernisse": self._hindernisse(), "claude": bool(self.opt.get(CONF_CLAUDE)),
+            "letzter": {**letzter, "hoch": zeit(letzter["hoch"]), "geprueft": zeit(letzter["geprueft"]),
+                        "erledigt": [{**w, "zeit": zeit(w["zeit"])} for w in letzter["erledigt"]]} if letzter else {},
+        }
+
+    async def _zentrale_geaendert(self) -> None:
+        self.ergebnis["zentrale"] = self._zentrale_zeigen()
+        self.aenderung += 1
+        await self.speicher.async_save(self.daten)
+        async_dispatcher_send(self.hass, SIGNAL_NEU)
+
+    async def async_neustart(self, d: dict[str, Any], context: Context) -> dict[str, Any]:
+        """Dienst ``neustart``: Wünsche der Chats sammeln, einmal für alle neu starten, danach nachsehen."""
+        z = self.daten["zentrale"]
+        jetzt = time.time()
+        aktion, chat = d.get("aktion") or "stand", d.get("chat") or ""
+        if aktion == "stand":
+            return {"ok": True, **self._zentrale_zeigen()}
+        if aktion == "ausfuehren":
+            return await self._neu_starten(bool(d.get("trotzdem")), context)
+        if aktion == "wunsch":
+            r = zentrale.wuenschen(z, chat, d.get("was"), jetzt)
+        elif aktion == "arbeite":
+            r = zentrale.arbeiten(z, chat, d.get("was"), d.get("minuten"), jetzt)
+        elif aktion == "zurueckziehen":
+            r = {"ok": True, "text": "Aus der Liste genommen." if zentrale.zurueckziehen(z, chat)
+                 else "Dazu stand kein Wunsch in der Liste."}
+        else:
+            r = {"ok": True, "text": "Danke – von hier aus spricht nichts mehr gegen einen Neustart."
+                 if zentrale.fertig(z, chat) else "Dazu war nichts gemeldet."}
+        if r["ok"]:
+            await self._zentrale_geaendert()
+        return {**r, **self._zentrale_zeigen()}
+
+    async def _neu_starten(self, trotzdem: bool, context: Context) -> dict[str, Any]:
+        """Prüfen und neu starten. Update und Backup lassen sich nie übergehen, „arbeitet noch“ nur mit trotzdem. Die
+        Konfiguration prüft Home Assistant dabei selbst – mit Fehler startet es nicht neu."""
+        dagegen = [h for h in self._hindernisse() if h["fest"] or not trotzdem]
+        if dagegen:
+            return {"ok": False, "grund": "hindernis", "hindernisse": dagegen,
+                    "text": "Nicht neu gestartet. " + " ".join(h["text"] for h in dagegen)}
+        await self.speicher.async_save(self.daten)
+        try:
+            await self.hass.services.async_call("homeassistant", "restart", {}, blocking=True, context=context)
+        except Exception as err:  # noqa: BLE001 – z. B. Fehler in der Konfiguration: der Grund gehört in die Karte
+            return {"ok": False, "grund": "fehler", "text": f"Nicht neu gestartet: {str(err)[:400]}"}
+        return {"ok": True, "text": "Home Assistant startet neu – das dauert etwa 4 Minuten."}
+
+    async def _nachkontrolle(self, _jetzt: Any = None) -> None:
+        """Zehn Minuten nach dem Start: Ist alles wieder da? Auffälliges auf Wunsch von Claude ansehen lassen."""
+        z = self.daten["zentrale"]
+        letzter = z["letzter"]
+        if not letzter:
+            return
+        letzter.update(geprueft=time.time(), endgueltig=True,
+                       nicht_da=zentrale.nicht_da(z["geladen"], self._eintraege()))
+        try:
+            await self._claude_fragen(letzter)
+        except Exception as err:  # noqa: BLE001 – die Frage ist nur ein Zusatz
+            _LOGGER.debug("Frage zum Neustart nicht gestellt: %s", err)
+        await self._zentrale_geaendert()
+
+    async def _claude_fragen(self, letzter: dict[str, Any]) -> None:
+        if not self.opt.get(CONF_CLAUDE) or not self.hass.services.has_service(*CLAUDE_FRAGE):
+            return
+        z, jetzt = self.daten["zentrale"], time.time()
+        # der Neustart, der gerade war (die Liste ist neueste zuerst)
+        lauf = next(iter(self._neustarts_karte), None)
+        if lauf is None or abs(dt_util.parse_datetime(lauf["fertig"]).timestamp() - letzter["hoch"]) > 300:
+            return
+        warnungen = [h["titel"] for h in self.ergebnis.get("hinweise", []) if h["art"] == "warnung"
+                     and h["antwort"]["offen"] and h.get("erst") and h["erst"] >= lauf["zeit"]]
+        punkte = zentrale.auffaelliges(lauf, letzter["nicht_da"], warnungen)
+        kennzeichen = zentrale.spur(punkte)
+        if not punkte or not zentrale.fragen_erlaubt(z, kennzeichen, jetzt):
+            return
+        r = await self.hass.services.async_call(*CLAUDE_FRAGE, {
+            "herkunft": NAME, "schluessel": hinweise.wg_schluessel(NAME, f"neustart:{lauf['fertig']}"),
+            "titel": f"Neustart am {lauf['zeit'][8:10]}.{lauf['zeit'][5:7]}. um {lauf['zeit'][11:16]} Uhr",
+            "kontext": zentrale.frage_kontext(lauf, punkte, letzter["erledigt"]), "text": zentrale.FRAGE,
+            "wann": "sofort", "pfad": "/dashboard-sonstiges/logs", "reiter": "neustarts",
+        }, blocking=True, return_response=True)
+        if isinstance(r, dict) and r.get("ok"):
+            z["gefragt"].append({"zeit": jetzt, "spur": kennzeichen})
+            letzter["gefragt"] = punkte
 
     # ------------------------------------------------------------ Auswerten
 
@@ -469,13 +605,14 @@ class LogsAuswertung:
             "arten": arten, "bereiche": [{"id": k, "name": n, "icon": i, "offen": je_bereich.get(k, 0)}
                                          for k, (n, i) in BEREICHE.items()],
             "sicherheit": sicherheit, "starts": auswertung.starts(self.daten, self.tz), "flut": flut,
-            "neustarts": self._neustarts_karte,
+            "neustarts": self._neustarts_karte, "zentrale": self._zentrale_zeigen(),
             "status": dict(self.status), "einstellungen": dict(self.opt),
         }
         # ändert sich nur, wenn sich für die Karte etwas Sichtbares geändert hat
         self.ergebnis["pruefsumme"] = hash((offen, tuple((h["id"], h["art"], h["anzahl"], h["antwort"]["status"])
                                                         for h in liste), zugriffe["woche"],
-                                            flut["heute"]["warnungen"], flut["heute"]["fehler"]))
+                                            flut["heute"]["warnungen"], flut["heute"]["fehler"],
+                                            tuple(h["art"] for h in self.ergebnis["zentrale"]["hindernisse"])))
 
     def _zustand_hinweis(self, vorlage: dict[str, Any], art: str, zusatz: str) -> dict[str, Any]:
         name, _icon = BEREICHE[vorlage["bereich"]]
@@ -486,6 +623,19 @@ class LogsAuswertung:
     async def async_benutzer_lesen(self) -> None:
         self.ergebnis.setdefault("sicherheit", {})["benutzer"] = await self._benutzer()
         self._ergebnis_bilden()
+
+    def einzeln(self, hinweis: str | None = None, neustart: str | None = None) -> dict[str, Any]:
+        """Dienst ``daten``: alles – oder nur ein Hinweis bzw. Neustart mit allen Einzelheiten (ab 1.4.0)."""
+        if hinweis:
+            h = self._finden(hinweis)
+            return {"ok": h is not None, "hinweis": h or {}}
+        if neustart:
+            i = next((i for i, n in enumerate(self._neustarts_karte) if n["fertig"] == neustart), None)
+            if i is None:
+                return {"ok": False, "neustart": {}}
+            return {"ok": True, "neustart": self._neustarts_karte[i], "davor": self._neustarts_karte[i + 1:i + 4],
+                    "zentrale": self._zentrale_zeigen()["letzter"] if i == 0 else {}}
+        return self.ergebnis
 
     def diagnose(self) -> dict[str, Any]:
         """Für die Fehlersuche: was gelesen wurde – ohne Inhalte der Hinweise."""

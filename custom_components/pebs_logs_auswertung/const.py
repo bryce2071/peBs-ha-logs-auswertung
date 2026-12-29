@@ -4,7 +4,7 @@ from __future__ import annotations
 
 DOMAIN = "pebs_logs_auswertung"
 NAME = "peBs Logs-Auswertung"
-VERSION = "1.3.2"
+VERSION = "1.4.0"
 REPO = "https://github.com/bryce2071/peBs-ha-logs-auswertung"
 
 # Karte (wird von der Integration ausgeliefert und auf allen Dashboards geladen)
@@ -18,6 +18,7 @@ SIGNAL_NEU = f"{DOMAIN}_neu"
 SPEICHER_VERSION = 1
 LOGGER_NAME = f"custom_components.{DOMAIN}"
 VERBUND_ZENTRALE = ("pebs_assistent", "verbund_status")
+CLAUDE_FRAGE = ("pebs_assistent", "frage")
 
 # Abläufe
 LEEREN_S = 60  # so oft werden die mitgeschriebenen Meldungen ausgewertet
@@ -36,12 +37,15 @@ NEUSTARTS_VERSUCHE = 3
 ZEILEN_SUPERVISOR_EINMAL = 10000
 ZEILEN_CORE_EINMAL = 20000
 ABRUF_ZEIT_LANG_S = 120
+# Neustart-Zentrale: so lange nach dem Start wird endgültig geprüft, ob alles wieder da ist
+NACHKONTROLLE_S = 600
 
 # Einstellungen
 CONF_SYSTEM = "system_logs"
 CONF_APPS = "app_logs"
 CONF_INTERVALL = "intervall_minuten"
-STANDARD = {CONF_SYSTEM: True, CONF_APPS: True, CONF_INTERVALL: 15}
+CONF_CLAUDE = "claude_neustart"  # auffällige Neustarts von Claude ansehen lassen (peBs Assistent)
+STANDARD = {CONF_SYSTEM: True, CONF_APPS: True, CONF_INTERVALL: 15, CONF_CLAUDE: False}
 
 # Dienste
 DIENST_AUSWERTEN = "auswerten"
@@ -49,3 +53,4 @@ DIENST_DATEN = "daten"
 DIENST_DIAGNOSE = "diagnose"
 DIENST_HINWEIS_ANTWORT = "hinweis_antwort"
 DIENST_EINTRAG_ERLEDIGT = "eintrag_erledigt"
+DIENST_NEUSTART = "neustart"

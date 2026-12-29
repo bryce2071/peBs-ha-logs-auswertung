@@ -3,7 +3,7 @@
 ## Überblick: Was die Integration kann und wo es steht
 
 Durchsucht die Logs von Home Assistant nach Angriffsversuchen, Bremsen, Blockaden und Fehlern. Ein Hinweis je Ursache
-(nicht je Logzeile), zum Abhaken. Nur lesen, keine Zugangsdaten. In Home Assistant: Dashboard „Sonstiges“, Tab „Logs“
+(nicht je Logzeile), zum Abhaken. Nur lesen (Ausnahme: Neustart-Zentrale), keine Zugangsdaten. In Home Assistant: Dashboard „Sonstiges“, Tab „Logs“
 (`dashboard-sonstiges/logs`, Karte `custom:pebs-logs-auswertung-karte`). Karte und Dienste nur für Administratoren.
 
 | Thema | Datei |
@@ -13,6 +13,7 @@ Durchsucht die Logs von Home Assistant nach Angriffsversuchen, Bremsen, Blockade
 | Funde zählen, Hinweise bilden, wieder öffnen, aufräumen, Zugriffe je Adresse, Startzeiten, Log-Flut | `auswertung.py` |
 | Zustände der Hinweise (wie „Zu tun“ im peBs Assistenten), Verbund-Kennung | `hinweise.py` |
 | Neustarts: Liste, Dauer, Analyse langsamer Neustarts | `neustarts.py` |
+| Neustart-Zentrale: Wünsche, Hindernisse, Prüfung danach, wann Claude gefragt wird | `zentrale.py` |
 | Mitschreiben am Haupt-Logger (Warnung und höher), Einträge aus Protokoll und Journal | `sammler.py` |
 | Journale und App-Liste über den Supervisor holen | `quellen.py` |
 | Ablauf, Speichern, Ergebnis für Karte und Sensoren, Abhaken, Meldung an die Zentrale | `koordinator.py` |
@@ -36,7 +37,8 @@ Durchsucht die Logs von Home Assistant nach Angriffsversuchen, Bremsen, Blockade
 - **Entitäten:** `sensor.pebs_logs_status`, `…_offene_hinweise` (Attribut `bereiche`), `…_abgewiesene_anmeldungen`,
   `…_warnungen_fehler`, `button.pebs_logs_auswerten`. Sensoren zeigen nur Zahlen.
 - **Dienste:** `auswerten`, `daten`, `diagnose` (welche Journale gelesen wurden – zum Prüfen nach Änderungen),
-  `hinweis_antwort`, `eintrag_erledigt` (für den peBs Assistenten).
+  `hinweis_antwort`, `eintrag_erledigt` (für den peBs Assistenten), `neustart` (Zentrale); `daten` mit `hinweis` oder
+  `neustart` liefert nur diesen einen.
 - **Speicher:** `.storage/pebs_logs_auswertung.<Eintrag>`; wird beim Entfernen des Eintrags gelöscht. Nach einer
   Änderung an Regeln bleiben alte Funde bis zu 14 Tage als Hinweis stehen.
 - **Karte ohne Home Assistant prüfen:** Seite mit Attrappen für `ha-card`/`ha-icon` und Daten aus `auswertung.py`
@@ -54,7 +56,7 @@ Durchsucht die Logs von Home Assistant nach Angriffsversuchen, Bremsen, Blockade
   (`python -m pytest tests`). Home Assistant nur in `koordinator.py`, `sammler.py`, `quellen.py`, `__init__.py`.
 - **Neue Regel:** in `regeln.py` anlegen (Reihenfolge = Rang, die erste passende gewinnt), mit Erklärung `text`
   und Schritten `tun`; eine Beispielzeile in `tests/beispiele.py` und eine Zeile in `tests/test_regeln.py`.
-- **Nur lesen:** Die Integration verändert nichts am System. `sammler.emit` läuft im schreibenden Programmteil und
+- **Nur lesen:** Die Integration verändert nichts am System, außer dem Neustart über den Dienst `neustart`. `sammler.emit` läuft im schreibenden Programmteil und
   darf nichts Teures tun und nie selbst ins Log schreiben.
 - **Karte:** Die Blöcke „gleich in allen peBs-Karten“ (PebsPosition … PebsVerbund) unverändert lassen. Neue
   Funktionen in der Karte als zugeklappte Erklärung (`_hilfe`) auf dem betroffenen Reiter beschreiben.
@@ -65,6 +67,27 @@ Durchsucht die Logs von Home Assistant nach Angriffsversuchen, Bremsen, Blockade
 - **Neustarts** (ab 1.1.0): Zeiten aus dem Journal des Supervisors (`aus_supervisor`), ergänzt um selbst Erlebtes
   (`_beendet`, `_lauf_ergaenzen`); Kennung ist `hoch` (± 45 s). Die Analyse wird einmal je langsamem Neustart gebildet
   und gespeichert – ändert sich ihre Logik, bleiben alte Texte stehen.
+
+## Neustart-Zentrale (ab 1.4.0, Regel für alle Claude-Chats)
+
+- Anlass (29.12.2026): Der Nutzer arbeitet in mehreren Chats gleichzeitig, jeder startete Home Assistant selbst neu –
+  261-mal in 15 Tagen, 173-mal keine 30 Minuten nach dem vorigen.
+- **So arbeitet jeder Chat:** Vor einer Installation `neustart` mit `aktion: arbeite` (chat, was), danach
+  `aktion: wunsch` (chat = Thema des Chats, was = Integration und Version). Dann dem Nutzer sagen, dass der Neustart
+  eingetragen ist. **Nie selbst neu starten** (auch nicht über `ha_restart`). Erst wenn der Nutzer im Chat „neu
+  starten“ sagt: `aktion: ausfuehren`; `trotzdem: true` nur, wenn er auch das will. Er kann auch selbst in der Karte
+  tippen. Nach dem Start `aktion: stand` → `letzter` (`nicht_da`, `erledigt`, `endgueltig`).
+- Update und Backup sperren immer, „arbeite noch“ läuft nach höchstens 120 Minuten ab. Die Konfiguration prüft
+  `homeassistant.restart` selbst.
+- Kein Neustart von selbst, auch nicht nachts: Die Loop-Alarme hängen an Home Assistant.
+- `nach_start` erledigt alle Wünsche, egal wer neu gestartet hat. Verglichen wird mit `geladen` (beim Herunterfahren
+  gemerkt), vorläufig nach 90 Sekunden, endgültig nach `NACHKONTROLLE_S`.
+- **Auffälliges an Claude** (Einstellung `claude_neustart`, Standard aus): `pebs_assistent.frage` mit gekürztem Log,
+  höchstens drei am Tag, dieselbe Auffälligkeit (`spur`, ohne Zahlen) nur einmal in 7 Tagen. Die Antwort steht am
+  Neustart (Schlüssel `neustart:<fertig>`, in Python `wg_schluessel`, in der Karte `PebsWeitergeben`).
+- **„Umsetzen lassen“** an offenen Hinweisen und auffälligen Neustarts (`_umsetzen`, wie in peBs Update-Überwachung):
+  öffnet `claude.ai/new?q=…` mit dem Auftrag; Claude holt die Einzelheiten mit `daten`. Keine Logzeilen in den Link.
+- Orange Zahl am Reiter „Neustarts“ = `sensor.pebs_logs_neustart_wuensche`; im Menü zählt sie über „peBs Menü-Zahlen“.
 
 ## Weitere zeigen: Ansicht bleibt stehen (ab 1.1.1)
 

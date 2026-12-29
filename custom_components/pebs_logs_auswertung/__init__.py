@@ -3,7 +3,7 @@ durchsuchen und als Hinweise zum Abhaken zeigen.
 
 Gelesen wird das Protokoll von Home Assistant (mitgeschrieben, sobald etwas als Warnung oder Fehler ins Log geht) und –
 mit Supervisor – die Journale von System, Supervisor und Apps. Es werden keine eigenen Zugangsdaten gebraucht und
-nichts im System verändert. Die Karte ``custom:pebs-logs-auswertung-karte`` wird automatisch auf allen Dashboards
+nichts im System verändert – außer dem Neustart, den du über die Neustart-Zentrale auslöst. Die Karte ``custom:pebs-logs-auswertung-karte`` wird automatisch auf allen Dashboards
 geladen. Logs können Adressen und Namen enthalten: Karte und Dienste sind nur für Administratoren.
 """
 
@@ -29,6 +29,7 @@ from .const import (
     DIENST_DIAGNOSE,
     DIENST_EINTRAG_ERLEDIGT,
     DIENST_HINWEIS_ANTWORT,
+    DIENST_NEUSTART,
     DOMAIN,
     KARTE_URL,
     NAME,
@@ -67,6 +68,20 @@ SCHEMA_EINTRAG_ERLEDIGT = vol.Schema({
     vol.Optional("ziele", default=list): vol.All(cv.ensure_list, vol.Length(max=20),
                                                  [vol.All(cv.string, vol.Length(max=160))]),
 }, extra=vol.REMOVE_EXTRA)
+# ohne Angabe die ganze Auswertung, sonst nur dieser Hinweis bzw. Neustart (für „Umsetzen lassen“)
+SCHEMA_DATEN = vol.Schema({
+    vol.Optional("hinweis"): vol.All(cv.string, vol.Length(max=160)),
+    vol.Optional("neustart"): vol.All(cv.string, vol.Length(max=40)),
+})
+# Neustart-Zentrale: Claude-Chats tragen Wünsche ein, neu gestartet wird einmal für alle
+SCHEMA_NEUSTART = vol.Schema({
+    vol.Optional("aktion", default="stand"): vol.In(["stand", "wunsch", "zurueckziehen", "arbeite", "fertig",
+                                                     "ausfuehren"]),
+    vol.Optional("chat", default=""): vol.All(cv.string, vol.Length(max=200)),
+    vol.Optional("was", default=""): vol.All(cv.string, vol.Length(max=1000)),
+    vol.Optional("minuten"): vol.All(vol.Coerce(int), vol.Range(min=1, max=120)),
+    vol.Optional("trotzdem", default=False): cv.boolean,
+})
 
 
 def _geladen(hass: HomeAssistant) -> LogsAuswertung | None:
@@ -97,7 +112,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         return await k.async_auswerten("Dienst")
 
     async def _daten(call: ServiceCall) -> ServiceResponse:
-        return (await _erlaubt(hass, call)).ergebnis
+        return (await _erlaubt(hass, call)).einzeln(call.data.get("hinweis"), call.data.get("neustart"))
 
     async def _diagnose(call: ServiceCall) -> ServiceResponse:
         return (await _erlaubt(hass, call)).diagnose()
@@ -111,14 +126,18 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         return await (await _erlaubt(hass, call)).async_eintrag_erledigt(d["ziel"], d["auftrag"], d["grund"],
                                                                          d["antwort"], d["rueckgaengig"], d["ziele"])
 
+    async def _neustart(call: ServiceCall) -> ServiceResponse:
+        return await (await _erlaubt(hass, call)).async_neustart(dict(call.data), call.context)
+
     optional, nur = SupportsResponse.OPTIONAL, SupportsResponse.ONLY
     hass.services.async_register(DOMAIN, DIENST_AUSWERTEN, _auswerten, supports_response=optional)
-    hass.services.async_register(DOMAIN, DIENST_DATEN, _daten, supports_response=nur)
+    hass.services.async_register(DOMAIN, DIENST_DATEN, _daten, schema=SCHEMA_DATEN, supports_response=nur)
     hass.services.async_register(DOMAIN, DIENST_DIAGNOSE, _diagnose, supports_response=nur)
     hass.services.async_register(DOMAIN, DIENST_HINWEIS_ANTWORT, _hinweis_antwort, schema=SCHEMA_HINWEIS_ANTWORT,
                                  supports_response=optional)
     hass.services.async_register(DOMAIN, DIENST_EINTRAG_ERLEDIGT, _eintrag_erledigt, schema=SCHEMA_EINTRAG_ERLEDIGT,
                                  supports_response=optional)
+    hass.services.async_register(DOMAIN, DIENST_NEUSTART, _neustart, schema=SCHEMA_NEUSTART, supports_response=optional)
     websocket_api.async_register_command(hass, ws_daten)
     websocket_api.async_register_command(hass, ws_abonnieren)
     return True

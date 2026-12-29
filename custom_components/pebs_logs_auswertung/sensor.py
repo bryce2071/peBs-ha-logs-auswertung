@@ -22,7 +22,7 @@ from .koordinator import LogsAuswertung
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
                             ) -> None:
     k: LogsAuswertung = entry.runtime_data
-    async_add_entities([Status(k), OffeneHinweise(k), Anmeldungen(k), WarnungenFehler(k)])
+    async_add_entities([Status(k), OffeneHinweise(k), Anmeldungen(k), WarnungenFehler(k), NeustartWuensche(k)])
 
 
 class _Basis(SensorEntity):
@@ -115,3 +115,22 @@ class WarnungenFehler(_Basis):
         erste = (flut.get("quellen") or [{}])[0]
         return {"warnungen": h.get("warnungen", 0), "fehler": h.get("fehler", 0),
                 "groesste_quelle_7_tage": erste.get("name")}
+
+
+class NeustartWuensche(_Basis):
+    """Ab 1.4.0: wie viele Chats auf einen Neustart warten (Neustart-Zentrale)."""
+
+    kennung = "neustart_wuensche"
+    _attr_name = "Neustart gewünscht"
+    _attr_icon = "mdi:restart-alert"
+    _attr_state_class = SensorStateClass.MEASUREMENT
+
+    @property
+    def native_value(self) -> int:
+        return len((self.k.ergebnis.get("zentrale") or {}).get("wuensche") or [])
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        z = self.k.ergebnis.get("zentrale") or {}
+        return {"arbeiten_noch": len(z.get("arbeit") or []),
+                "hindernisse": [h["art"] for h in z.get("hindernisse") or []]}

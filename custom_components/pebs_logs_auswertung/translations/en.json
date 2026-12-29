@@ -7,12 +7,14 @@
         "data": {
           "system_logs": "Read the system journal",
           "app_logs": "Read the app journals",
-          "intervall_minuten": "Read journals every"
+          "intervall_minuten": "Read journals every",
+          "claude_neustart": "Let Claude look at unusual restarts"
         },
         "data_description": {
           "system_logs": "Kernel and system services: undervoltage, out of memory, storage, USB disconnects, network. Home Assistant OS or Supervised only.",
           "app_logs": "Journals of the running apps: rejected logins at the terminal and the MQTT broker, app errors.",
-          "intervall_minuten": "The Home Assistant log itself is followed continuously; this is about the journals of system, Supervisor and apps."
+          "intervall_minuten": "The Home Assistant log itself is followed continuously; this is about the journals of system, Supervisor and apps.",
+          "claude_neustart": "Ten minutes after a restart: if it was slow, unexpected, an integration is missing or there is a new warning, a question with the details and shortened log lines goes to Claude (through peBs Assistent, at most three a day). The answer appears at the restart."
         }
       }
     },
@@ -28,12 +30,14 @@
         "data": {
           "system_logs": "Read the system journal",
           "app_logs": "Read the app journals",
-          "intervall_minuten": "Read journals every"
+          "intervall_minuten": "Read journals every",
+          "claude_neustart": "Let Claude look at unusual restarts"
         },
         "data_description": {
           "system_logs": "Kernel and system services: undervoltage, out of memory, storage, USB disconnects, network.",
           "app_logs": "Journals of the running apps: rejected logins at the terminal and the MQTT broker, app errors.",
-          "intervall_minuten": "The Home Assistant log itself is followed continuously; this is about the journals of system, Supervisor and apps."
+          "intervall_minuten": "The Home Assistant log itself is followed continuously; this is about the journals of system, Supervisor and apps.",
+          "claude_neustart": "Ten minutes after a restart: if it was slow, unexpected, an integration is missing or there is a new warning, a question with the details and shortened log lines goes to Claude (through peBs Assistent, at most three a day). The answer appears at the restart."
         }
       }
     }
@@ -51,6 +55,16 @@
         "abgelehnt": "no – I will not do this",
         "ignoriert": "ignored"
       }
+    },
+    "neustart_aktion": {
+      "options": {
+        "stand": "Show status",
+        "wunsch": "Add request",
+        "zurueckziehen": "Withdraw request",
+        "arbeite": "Work in progress – do not restart",
+        "fertig": "Done",
+        "ausfuehren": "Restart now"
+      }
     }
   },
   "services": {
@@ -60,7 +74,17 @@
     },
     "daten": {
       "name": "Get analysis",
-      "description": "Returns the whole analysis: hints, rejected requests, startup times and who writes most to the log."
+      "description": "Returns the whole analysis: hints, rejected requests, startup times and who writes most to the log.",
+      "fields": {
+        "hinweis": {
+          "name": "Note",
+          "description": "Only this note with examples from the log."
+        },
+        "neustart": {
+          "name": "Restart",
+          "description": "Only this restart (its finish time) with analysis and the three before it."
+        }
+      }
     },
     "diagnose": {
       "name": "Diagnostics",
@@ -111,6 +135,32 @@
         "ziele": {
           "name": "Targets",
           "description": "When undoing: all entries ticked off back then."
+        }
+      }
+    },
+    "neustart": {
+      "name": "Restart hub",
+      "description": "Collect restart requests and restart once for all of them. A chat only adds its request; the restart runs when the user says so.",
+      "fields": {
+        "aktion": {
+          "name": "Action",
+          "description": "Show the status, add or withdraw a request, report work in progress, report done, or restart."
+        },
+        "chat": {
+          "name": "Chat",
+          "description": "Who it is – always the same within one chat."
+        },
+        "was": {
+          "name": "What",
+          "description": "What the restart is for, e.g. integration with version."
+        },
+        "minuten": {
+          "name": "Minutes",
+          "description": "Only for work in progress: how long to wait at most (30 if empty)."
+        },
+        "trotzdem": {
+          "name": "Anyway",
+          "description": "Restart even if a chat is still working. Updates and backups cannot be skipped."
         }
       }
     }

@@ -7,12 +7,14 @@
         "data": {
           "system_logs": "Journal des Systems lesen",
           "app_logs": "Journale der Apps lesen",
-          "intervall_minuten": "Journale lesen alle"
+          "intervall_minuten": "Journale lesen alle",
+          "claude_neustart": "Auffällige Neustarts von Claude ansehen lassen"
         },
         "data_description": {
           "system_logs": "Kernel und Systemdienste: Unterspannung, voller Arbeitsspeicher, Datenträger, USB-Abbrüche, Netzwerk. Nur mit Home Assistant OS oder Supervised.",
           "app_logs": "Die Journale der laufenden Apps: abgewiesene Anmeldungen am Terminal und am MQTT-Broker, Fehler der Apps.",
-          "intervall_minuten": "Das Protokoll von Home Assistant selbst wird laufend mitgeschrieben; hier geht es um die Journale von System, Supervisor und Apps."
+          "intervall_minuten": "Das Protokoll von Home Assistant selbst wird laufend mitgeschrieben; hier geht es um die Journale von System, Supervisor und Apps.",
+          "claude_neustart": "Zehn Minuten nach einem Neustart: War er langsam, unerwartet, fehlt eine Integration oder gibt es eine neue Warnung, geht eine Frage mit den Angaben und gekürzten Logzeilen an Claude (über den peBs Assistenten, höchstens drei am Tag). Die Antwort steht am Neustart."
         }
       }
     },
@@ -28,12 +30,14 @@
         "data": {
           "system_logs": "Journal des Systems lesen",
           "app_logs": "Journale der Apps lesen",
-          "intervall_minuten": "Journale lesen alle"
+          "intervall_minuten": "Journale lesen alle",
+          "claude_neustart": "Auffällige Neustarts von Claude ansehen lassen"
         },
         "data_description": {
           "system_logs": "Kernel und Systemdienste: Unterspannung, voller Arbeitsspeicher, Datenträger, USB-Abbrüche, Netzwerk.",
           "app_logs": "Die Journale der laufenden Apps: abgewiesene Anmeldungen am Terminal und am MQTT-Broker, Fehler der Apps.",
-          "intervall_minuten": "Das Protokoll von Home Assistant selbst wird laufend mitgeschrieben; hier geht es um die Journale von System, Supervisor und Apps."
+          "intervall_minuten": "Das Protokoll von Home Assistant selbst wird laufend mitgeschrieben; hier geht es um die Journale von System, Supervisor und Apps.",
+          "claude_neustart": "Zehn Minuten nach einem Neustart: War er langsam, unerwartet, fehlt eine Integration oder gibt es eine neue Warnung, geht eine Frage mit den Angaben und gekürzten Logzeilen an Claude (über den peBs Assistenten, höchstens drei am Tag). Die Antwort steht am Neustart."
         }
       }
     }
@@ -51,6 +55,16 @@
         "abgelehnt": "nein – mache ich nicht",
         "ignoriert": "ignoriert"
       }
+    },
+    "neustart_aktion": {
+      "options": {
+        "stand": "Stand ansehen",
+        "wunsch": "Wunsch eintragen",
+        "zurueckziehen": "Wunsch zurückziehen",
+        "arbeite": "arbeite noch – nicht neu starten",
+        "fertig": "fertig",
+        "ausfuehren": "jetzt neu starten"
+      }
     }
   },
   "services": {
@@ -60,7 +74,17 @@
     },
     "daten": {
       "name": "Auswertung abrufen",
-      "description": "Gibt die ganze Auswertung zurück: Hinweise, abgewiesene Zugriffe, Startzeiten und wer am meisten ins Log schreibt."
+      "description": "Gibt die ganze Auswertung zurück: Hinweise, abgewiesene Zugriffe, Startzeiten und wer am meisten ins Log schreibt.",
+      "fields": {
+        "hinweis": {
+          "name": "Hinweis",
+          "description": "Nur diesen Hinweis mit Beispielen aus dem Log."
+        },
+        "neustart": {
+          "name": "Neustart",
+          "description": "Nur diesen Neustart (Zeitpunkt „fertig“) mit Analyse und den drei davor."
+        }
+      }
     },
     "diagnose": {
       "name": "Diagnose",
@@ -111,6 +135,32 @@
         "ziele": {
           "name": "Ziele",
           "description": "Beim Rückgängigmachen: alle damals abgehakten Einträge."
+        }
+      }
+    },
+    "neustart": {
+      "name": "Neustart-Zentrale",
+      "description": "Wünsche nach einem Neustart sammeln und einmal für alle neu starten. Ein Chat trägt nur seinen Wunsch ein; ausgeführt wird erst, wenn der Nutzer es sagt.",
+      "fields": {
+        "aktion": {
+          "name": "Aktion",
+          "description": "Stand ansehen, Wunsch eintragen oder zurückziehen, „arbeite noch“ melden, fertig melden oder neu starten."
+        },
+        "chat": {
+          "name": "Chat",
+          "description": "Wer es ist – im selben Chat immer gleich."
+        },
+        "was": {
+          "name": "Was",
+          "description": "Wofür der Neustart nötig ist, z. B. Integration mit Version."
+        },
+        "minuten": {
+          "name": "Minuten",
+          "description": "Nur bei „arbeite noch“: so lange höchstens warten (ohne Angabe 30)."
+        },
+        "trotzdem": {
+          "name": "Trotzdem",
+          "description": "Auch neu starten, wenn ein Chat noch arbeitet. Update und Backup lassen sich nicht übergehen."
         }
       }
     }
