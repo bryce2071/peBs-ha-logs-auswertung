@@ -23,6 +23,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.typing import ConfigType
 
+from . import stillstand
 from .const import (
     DIENST_AUSWERTEN,
     DIENST_DATEN,
@@ -200,7 +201,9 @@ async def async_unload_entry(hass: HomeAssistant, entry: LogsConfigEntry) -> boo
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: LogsConfigEntry) -> None:
-    """Beim Entfernen die gespeicherte Auswertung löschen."""
+    """Beim Entfernen die gespeicherte Auswertung löschen und die Entlastung des Speichers zurücknehmen."""
+    if hass.data.get(DOMAIN, {}).pop("entlastet", None):
+        stillstand.entlasten_aufheben()
     from homeassistant.helpers.storage import Store  # noqa: PLC0415
 
     await Store(hass, SPEICHER_VERSION, f"{DOMAIN}.{entry.entry_id}").async_remove()

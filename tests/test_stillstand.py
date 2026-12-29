@@ -112,3 +112,45 @@ def test_buchen_zeigen_aufraeumen():
     assert z["speicher_heute"]["laengste"] == 3 and z["liste"][0]["zeit"].startswith("1970-")
     S.aufraeumen(daten, 1_000_110.0 + 40 * 86400, UTC)
     assert not daten["stillstand"]["liste"] and not daten["stillstand"]["speicher"]
+
+
+def test_entlasten_erst_nach_gruendlichem_aufraeumen(monkeypatch):
+    gerufen = []
+    monkeypatch.setattr(S.gc, "freeze", lambda: gerufen.append(1))
+    u, w = neu()
+
+    def aufraeumen(dauer, runde):
+        w.speicher("start", {"generation": runde})
+        u.t += dauer
+        w.speicher("stop", {"generation": runde})
+
+    aufraeumen(2.9, 2)
+    assert w.entlasten_wenn_moeglich() is None  # noch nicht vorgemerkt (kurz nach dem Start)
+    w.entlasten_vormerken()
+    aufraeumen(0.01, 0)
+    assert w.entlasten_wenn_moeglich() is None and not gerufen
+    aufraeumen(2.9, 2)
+    e = w.entlasten_wenn_moeglich()
+    assert e["vorher"] == 2.9 and gerufen == [1]
+    aufraeumen(0.2, 2)
+    assert w.entlasten_wenn_moeglich() is None and gerufen == [1]  # nur einmal
+
+    daten = auswertung.ergaenzen({})
+    daten["stillstand"]["entlastet"] = e
+    S.buchen(daten, w, UTC)  # davor Gemessenes zählt nicht zu „seitdem“
+    z = S.zeigen(daten, 1_000_110.0, UTC, {})["entlastet"]
+    assert z["anzahl"] == 1 and z["laengste"] == 0.2 and z["zeit"].startswith("1970-")
+    assert S.zeigen(auswertung.ergaenzen({}), 1_000_110.0, UTC, {})["entlastet"] is None
+
+
+def test_entlasten_wirkt_wirklich():
+    try:
+        w = S.Waechter()
+        gc.callbacks.append(w.speicher)
+        w.entlasten_vormerken()
+        gc.collect()
+        gc.callbacks.remove(w.speicher)
+        assert w.entlasten_wenn_moeglich() and gc.get_freeze_count() > 1000
+    finally:
+        S.entlasten_aufheben()
+    assert gc.get_freeze_count() == 0

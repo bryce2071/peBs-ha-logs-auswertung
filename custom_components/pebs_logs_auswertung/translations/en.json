@@ -8,13 +8,15 @@
           "system_logs": "Read the system journal",
           "app_logs": "Read the app journals",
           "intervall_minuten": "Read journals every",
-          "claude_neustart": "Let Claude look at unusual restarts"
+          "claude_neustart": "Let Claude look at unusual restarts",
+          "speicher_entlasten": "Relieve memory clean-up"
         },
         "data_description": {
           "system_logs": "Kernel and system services: undervoltage, out of memory, storage, USB disconnects, network. Home Assistant OS or Supervised only.",
           "app_logs": "Journals of the running apps: rejected logins at the terminal and the MQTT broker, app errors.",
           "intervall_minuten": "The Home Assistant log itself is followed continuously; this is about the journals of system, Supervisor and apps.",
-          "claude_neustart": "Ten minutes after a restart: if it was slow, unexpected, an integration is missing or there is a new warning, a question with the details and shortened log lines goes to Claude (through peBs Assistent, at most three a day). The answer appears at the restart."
+          "claude_neustart": "Ten minutes after a restart: if it was slow, unexpected, an integration is missing or there is a new warning, a question with the details and shortened log lines goes to Claude (through peBs Assistent, at most three a day). The answer appears at the restart.",
+          "speicher_entlasten": "Home Assistant cleans up its memory regularly and, with many integrations, stands still for a few seconds. Ten minutes after the start, long-lived data is excluded from this. This applies to all of Home Assistant and may use slightly more memory. Switching it off reverts it at once."
         }
       }
     },
@@ -31,13 +33,15 @@
           "system_logs": "Read the system journal",
           "app_logs": "Read the app journals",
           "intervall_minuten": "Read journals every",
-          "claude_neustart": "Let Claude look at unusual restarts"
+          "claude_neustart": "Let Claude look at unusual restarts",
+          "speicher_entlasten": "Relieve memory clean-up"
         },
         "data_description": {
           "system_logs": "Kernel and system services: undervoltage, out of memory, storage, USB disconnects, network.",
           "app_logs": "Journals of the running apps: rejected logins at the terminal and the MQTT broker, app errors.",
           "intervall_minuten": "The Home Assistant log itself is followed continuously; this is about the journals of system, Supervisor and apps.",
-          "claude_neustart": "Ten minutes after a restart: if it was slow, unexpected, an integration is missing or there is a new warning, a question with the details and shortened log lines goes to Claude (through peBs Assistent, at most three a day). The answer appears at the restart."
+          "claude_neustart": "Ten minutes after a restart: if it was slow, unexpected, an integration is missing or there is a new warning, a question with the details and shortened log lines goes to Claude (through peBs Assistent, at most three a day). The answer appears at the restart.",
+          "speicher_entlasten": "Home Assistant cleans up its memory regularly and, with many integrations, stands still for a few seconds. Ten minutes after the start, long-lived data is excluded from this. This applies to all of Home Assistant and may use slightly more memory. Switching it off reverts it at once."
         }
       }
     }

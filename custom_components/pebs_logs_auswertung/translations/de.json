@@ -3,18 +3,20 @@
     "step": {
       "user": {
         "title": "peBs Logs-Auswertung",
-        "description": "Durchsucht die Logs nach Angriffsversuchen, Bremsen, Blockaden und Fehlern und zeigt Hinweise zum Abhaken. Es werden keine Zugangsdaten gebraucht und nichts am System verändert.",
+        "description": "Durchsucht die Logs nach Angriffsversuchen, Bremsen, Blockaden und Fehlern und zeigt Hinweise zum Abhaken. Es werden keine Zugangsdaten gebraucht und keine Einstellungen am System verändert.",
         "data": {
           "system_logs": "Journal des Systems lesen",
           "app_logs": "Journale der Apps lesen",
           "intervall_minuten": "Journale lesen alle",
-          "claude_neustart": "Auffällige Neustarts von Claude ansehen lassen"
+          "claude_neustart": "Auffällige Neustarts von Claude ansehen lassen",
+          "speicher_entlasten": "Aufräumen des Arbeitsspeichers entlasten"
         },
         "data_description": {
           "system_logs": "Kernel und Systemdienste: Unterspannung, voller Arbeitsspeicher, Datenträger, USB-Abbrüche, Netzwerk. Nur mit Home Assistant OS oder Supervised.",
           "app_logs": "Die Journale der laufenden Apps: abgewiesene Anmeldungen am Terminal und am MQTT-Broker, Fehler der Apps.",
           "intervall_minuten": "Das Protokoll von Home Assistant selbst wird laufend mitgeschrieben; hier geht es um die Journale von System, Supervisor und Apps.",
-          "claude_neustart": "Zehn Minuten nach einem Neustart: War er langsam, unerwartet, fehlt eine Integration oder gibt es eine neue Warnung, geht eine Frage mit den Angaben und gekürzten Logzeilen an Claude (über den peBs Assistenten, höchstens drei am Tag). Die Antwort steht am Neustart."
+          "claude_neustart": "Zehn Minuten nach einem Neustart: War er langsam, unerwartet, fehlt eine Integration oder gibt es eine neue Warnung, geht eine Frage mit den Angaben und gekürzten Logzeilen an Claude (über den peBs Assistenten, höchstens drei am Tag). Die Antwort steht am Neustart.",
+          "speicher_entlasten": "Home Assistant räumt seinen Arbeitsspeicher regelmäßig auf und steht dabei bei vielen Integrationen einige Sekunden still. Zehn Minuten nach dem Start werden die dauerhaft gebrauchten Daten davon ausgenommen. Das gilt für ganz Home Assistant und kann etwas mehr Arbeitsspeicher kosten. Ausschalten nimmt es sofort zurück."
         }
       }
     },
@@ -31,13 +33,15 @@
           "system_logs": "Journal des Systems lesen",
           "app_logs": "Journale der Apps lesen",
           "intervall_minuten": "Journale lesen alle",
-          "claude_neustart": "Auffällige Neustarts von Claude ansehen lassen"
+          "claude_neustart": "Auffällige Neustarts von Claude ansehen lassen",
+          "speicher_entlasten": "Aufräumen des Arbeitsspeichers entlasten"
         },
         "data_description": {
           "system_logs": "Kernel und Systemdienste: Unterspannung, voller Arbeitsspeicher, Datenträger, USB-Abbrüche, Netzwerk.",
           "app_logs": "Die Journale der laufenden Apps: abgewiesene Anmeldungen am Terminal und am MQTT-Broker, Fehler der Apps.",
           "intervall_minuten": "Das Protokoll von Home Assistant selbst wird laufend mitgeschrieben; hier geht es um die Journale von System, Supervisor und Apps.",
-          "claude_neustart": "Zehn Minuten nach einem Neustart: War er langsam, unerwartet, fehlt eine Integration oder gibt es eine neue Warnung, geht eine Frage mit den Angaben und gekürzten Logzeilen an Claude (über den peBs Assistenten, höchstens drei am Tag). Die Antwort steht am Neustart."
+          "claude_neustart": "Zehn Minuten nach einem Neustart: War er langsam, unerwartet, fehlt eine Integration oder gibt es eine neue Warnung, geht eine Frage mit den Angaben und gekürzten Logzeilen an Claude (über den peBs Assistenten, höchstens drei am Tag). Die Antwort steht am Neustart.",
+          "speicher_entlasten": "Home Assistant räumt seinen Arbeitsspeicher regelmäßig auf und steht dabei bei vielen Integrationen einige Sekunden still. Zehn Minuten nach dem Start werden die dauerhaft gebrauchten Daten davon ausgenommen. Das gilt für ganz Home Assistant und kann etwas mehr Arbeitsspeicher kosten. Ausschalten nimmt es sofort zurück."
         }
       }
     }

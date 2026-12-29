@@ -4,6 +4,8 @@ Home Assistant arbeitet alles in einer Schleife ab. Drei Messungen laufen nebene
 
 * Puls: Ein Zeitgeber in der Schleife schlägt alle PULS_S Sekunden. Kommt er zu spät, stand die Schleife so lange.
 * Speicher: Python räumt den Arbeitsspeicher von Zeit zu Zeit auf und hält dabei alles an. Dauer über ``gc.callbacks``.
+* Entlasten (ab 1.7.0, abschaltbar): Was nach dem Start dauerhaft im Speicher liegt, nimmt ``gc.freeze()`` vom
+  Aufräumen aus – direkt nach einem gründlichen Aufräumen, damit kein Abfall mit eingefroren wird.
 * Probe: Bleibt der Puls aus, sieht ein eigener Thread nach, an welcher Stelle im Programm gerade gearbeitet wird.
 
 Die Rückrufe laufen mitten im Betrieb: nur messen und einreihen, nie ins Log schreiben. Ohne Home Assistant testbar.
@@ -27,6 +29,9 @@ AB_S = 1.0  # so lange muss die Schleife stehen, damit es zählt
 SPEICHER_AB_S = 0.05  # kürzeres Aufräumen wird nicht gemerkt
 SPEICHER_ANTEIL = 0.5  # so viel des Stillstands muss auf das Aufräumen fallen, damit es die Ursache ist
 PROBEN_MAX = 4
+ENTLASTEN_NACH_S = 600  # so lange nach dem Start: bis dahin haben die Integrationen ihre Daten geladen
+GRUENDLICH = 2  # die Runde über alle Objekte (Python zählt 0, 1, 2)
+GRUENDLICH_AB_S = 0.5  # zählt ebenso, falls Python seine Runden einmal anders nummeriert
 HALTEN_TAGE = 30
 MAX = 300
 ZEIGEN = 60
@@ -54,6 +59,8 @@ class Waechter:
         self._speicher: deque[tuple[float, float]] = deque(maxlen=200)  # (Beginn, Ende) jedes längeren Aufräumens
         self.speicher_neu: deque[tuple[float, float]] = deque(maxlen=2000)  # (Uhrzeit, Dauer) zum Zählen je Tag
         self._gc_beginn: float | None = None
+        self._warten = False  # auf das nächste gründliche Aufräumen, um danach zu entlasten
+        self._gruendlich: float | None = None  # Dauer dieses Aufräumens
         self._letzter: float | None = None
         self._proben: list[dict[str, str]] = []
         self._haupt = threading.main_thread().ident
@@ -62,7 +69,7 @@ class Waechter:
 
     # ------------------------------------------------------------ Messen
 
-    def speicher(self, phase: str, _info: dict[str, Any]) -> None:
+    def speicher(self, phase: str, info: dict[str, Any]) -> None:
         """Rückruf der Speicherbereinigung (``gc.callbacks``)."""
         jetzt = self._uhr()
         if phase == "start":
@@ -72,6 +79,20 @@ class Waechter:
             if jetzt - beginn >= SPEICHER_AB_S:
                 self._speicher.append((beginn, jetzt))
                 self.speicher_neu.append((self._wand(), jetzt - beginn))
+            if self._warten and (info.get("generation") == GRUENDLICH or jetzt - beginn >= GRUENDLICH_AB_S):
+                self._gruendlich = jetzt - beginn
+
+    def entlasten_wenn_moeglich(self) -> dict[str, Any] | None:
+        """In der Schleife nach jedem Puls: Wurde gerade gründlich aufgeräumt, ist jetzt der richtige Moment. Selbst
+        löst das kein Aufräumen aus – es kostet also keinen weiteren Stillstand. Antwort: Zeit und Dauer davor."""
+        if self._gruendlich is None:
+            return None
+        dauer, self._gruendlich, self._warten = self._gruendlich, None, False
+        gc.freeze()
+        return {"zeit": self._wand(), "vorher": round(dauer, 2), "anzahl": 0, "laengste": 0.0}
+
+    def entlasten_vormerken(self) -> None:
+        self._warten = True
 
     def puls(self, start: bool = False) -> None:
         """Schlägt in der Schleife von Home Assistant."""
@@ -129,6 +150,10 @@ class Waechter:
 
 # ---------------------------------------------------------------- Verbuchen und Zeigen
 
+def entlasten_aufheben() -> None:
+    gc.unfreeze()
+
+
 def buchen(daten: dict[str, Any], w: Waechter, tz: tzinfo | None) -> bool:
     """Gemessenes in die gespeicherten Daten übernehmen. Antwort: gab es einen neuen Stillstand?"""
     s = daten["stillstand"]
@@ -144,6 +169,9 @@ def buchen(daten: dict[str, Any], w: Waechter, tz: tzinfo | None) -> bool:
         t[0] += 1
         t[1] = round(t[1] + dauer, 2)
         t[2] = round(max(t[2], dauer), 2)
+        if (e := s.get("entlastet")) and zeit > e["zeit"]:
+            e["anzahl"] += 1
+            e["laengste"] = round(max(e["laengste"], dauer), 2)
     return neu
 
 
@@ -165,4 +193,5 @@ def zeigen(daten: dict[str, Any], jetzt: float, tz: tzinfo | None, namen: dict[s
                       for f in liste[:ZEIGEN]],
             "heute": sum(1 for f in liste if tag(f["zeit"], tz) == tag(jetzt, tz)), "woche": len(woche),
             "laengster": max((f["dauer"] for f in woche), default=0), "arten": arten,
+            "entlastet": {**e, "zeit": iso(e["zeit"], tz)} if (e := s.get("entlastet")) else None,
             "speicher_heute": {"anzahl": n, "summe": summe, "laengste": laengste}}

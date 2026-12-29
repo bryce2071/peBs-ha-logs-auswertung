@@ -3,7 +3,7 @@
 ## Überblick: Was die Integration kann und wo es steht
 
 Durchsucht die Logs von Home Assistant nach Angriffsversuchen, Bremsen, Blockaden und Fehlern. Ein Hinweis je Ursache
-(nicht je Logzeile), zum Abhaken. Nur lesen (Ausnahme: Neustart-Zentrale), keine Zugangsdaten. In Home Assistant: Dashboard „Sonstiges“, Tab „Logs“
+(nicht je Logzeile), zum Abhaken. Nur lesen (Ausnahmen: Neustart-Zentrale, Speicher entlasten), keine Zugangsdaten. In Home Assistant: Dashboard „Sonstiges“, Tab „Logs“
 (`dashboard-sonstiges/logs`, Karte `custom:pebs-logs-auswertung-karte`). Karte und Dienste nur für Administratoren.
 
 | Thema | Datei |
@@ -16,7 +16,7 @@ Durchsucht die Logs von Home Assistant nach Angriffsversuchen, Bremsen, Blockade
 | Neustart-Zentrale: Wünsche, Hindernisse, Prüfung danach, wann Claude gefragt wird | `zentrale.py` |
 | Updates vor dem Neustart: was offen ist, Vorschlag, Reihenfolge, Zustände des Auftrags | `updates.py` |
 | Neustart auslösen: warten, Updates installieren, neu starten, abbrechen, nach Updates suchen | `ablauf.py` |
-| Stillstände messen (Puls, Speicherbereinigung, Programmstelle), Reiter „Tempo“ | `stillstand.py` |
+| Stillstände messen (Puls, Speicherbereinigung, Programmstelle), Speicher entlasten, Reiter „Tempo“ | `stillstand.py` |
 | Mitschreiben am Haupt-Logger (Warnung und höher), Einträge aus Protokoll und Journal | `sammler.py` |
 | Journale und App-Liste über den Supervisor holen | `quellen.py` |
 | Ablauf, Speichern, Ergebnis für Karte und Sensoren, Abhaken, Meldung an die Zentrale | `koordinator.py` |
@@ -59,7 +59,7 @@ Durchsucht die Logs von Home Assistant nach Angriffsversuchen, Bremsen, Blockade
   (`python -m pytest tests`). Home Assistant nur in `koordinator.py`, `sammler.py`, `quellen.py`, `__init__.py`.
 - **Neue Regel:** in `regeln.py` anlegen (Reihenfolge = Rang, die erste passende gewinnt), mit Erklärung `text`
   und Schritten `tun`; eine Beispielzeile in `tests/beispiele.py` und eine Zeile in `tests/test_regeln.py`.
-- **Nur lesen:** Die Integration verändert nichts am System, außer Neustart und angehakten Updates über den Dienst `neustart`. `sammler.emit` läuft im schreibenden Programmteil und
+- **Nur lesen:** Die Integration verändert nichts am System, außer Neustart und angehakten Updates über den Dienst `neustart` und `gc.freeze()` (Option `speicher_entlasten`). `sammler.emit` läuft im schreibenden Programmteil und
   darf nichts Teures tun und nie selbst ins Log schreiben.
 - **Karte:** Die Blöcke „gleich in allen peBs-Karten“ (PebsPosition … PebsVerbund) unverändert lassen. Neue
   Funktionen in der Karte als zugeklappte Erklärung (`_hilfe`) auf dem betroffenen Reiter beschreiben.
@@ -130,10 +130,20 @@ Durchsucht die Logs von Home Assistant nach Angriffsversuchen, Bremsen, Blockade
   Alltag vorkommt, zeigt erst eine längere Messung. **Programm:** peBs Assistent 29,1 s (Zahlungsabgleich) und 10 s
   (`kosten_belege`) → 1.103.2; dazu kurz nach dem Start peBs Kontoauszüge (`buchungen.suchen` 5,2 s), Functions Board (6,2 s,
   fremd), peBs Hausanalyse (`zeilen_aus_statistik` 4 s). Viele kurze um 1–2 s ohne eigene Stelle: Last in anderen Threads.
-- Offen: nach dem nächsten Neustart prüfen, ob der Abgleich (gut 2 Minuten nach dem Start) verschwunden ist, und nach
-  einigen Stunden `daten` → `stillstand` außerhalb der ersten 10 Minuten auswerten.
-- Bestätigt sich der Verdacht: Abhilfe wäre `gc.freeze()` nach dem Start (nimmt die dauerhaften Daten aus dem Aufräumen)
-  bzw. weniger Daten im Speicher der Integrationen. Das ändert das Verhalten von ganz Home Assistant – nur mit Ja des Nutzers.
+- **Speicher entlasten (ab 1.7.0,** Option `speicher_entlasten`, Standard an; Ja des Nutzers am 29.12.2026**):** 600 Sekunden nach
+  dem fertigen Start wird vorgemerkt (`entlasten_vormerken`), nach dem nächsten gründlichen Aufräumen (Runde 2 oder ab
+  0,5 s) ruft der Puls `gc.freeze()` auf (`entlasten_wenn_moeglich`). Selbst löst das kein Aufräumen aus: kein zusätzlicher
+  Stillstand, und es wird kaum Abfall eingefroren. Einmal je Lauf von Home Assistant (Merker `hass.data[DOMAIN]["entlastet"]`,
+  übersteht Neuladen); Ausschalten oder Entfernen → `gc.unfreeze()`. Stand in `daten["stillstand"]["entlastet"]` {zeit,
+  vorher, anzahl, laengste}. `gc.get_freeze_count()` nie im Betrieb aufrufen: zählt jedes Objekt (0,4 s bei 9 Mio.).
+  Geprüft mit Python 3.14.6 (Gerät: 3.14.10): `freeze` und `unfreeze` unter 1 ms. Danach räumt Python öfter gründlich auf,
+  aber nur noch über Neues – wächst das stark, dauert es wieder länger.
+- Stand der Messung am 29.12.2026, 19:36 (rund 30 Minuten Betrieb, davon viel Start): Programm 66-mal, zusammen 237 s,
+  Speicher 6-mal, zusammen 17 s. **Der größere Teil kommt also von Integrationen**, vor allem peBs Assistent
+  `zahlung_status` (1.103.2 und 1.104.1). Offen: peBs Kontoauszüge, Suche in den Buchungen (`_passt`, je 5–6 s am Stück –
+  bildet den Suchtext aller Buchungen bei jeder Suche neu).
+- Offen: nach dem nächsten Neustart prüfen, ob die Stillstände des Assistenten weg sind, und nach einigen Stunden `daten` →
+  `stillstand` (mit `entlastet`: `vorher` gegen `laengste`) auswerten.
 
 ## Weitere zeigen: Ansicht bleibt stehen (ab 1.1.1)
 

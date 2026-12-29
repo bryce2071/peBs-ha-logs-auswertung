@@ -4,7 +4,7 @@ from __future__ import annotations
 
 DOMAIN = "pebs_logs_auswertung"
 NAME = "peBs Logs-Auswertung"
-VERSION = "1.6.0"
+VERSION = "1.7.0"
 REPO = "https://github.com/bryce2071/peBs-ha-logs-auswertung"
 
 # Karte (wird von der Integration ausgeliefert und auf allen Dashboards geladen)
@@ -45,7 +45,8 @@ CONF_SYSTEM = "system_logs"
 CONF_APPS = "app_logs"
 CONF_INTERVALL = "intervall_minuten"
 CONF_CLAUDE = "claude_neustart"  # auffällige Neustarts von Claude ansehen lassen (peBs Assistent)
-STANDARD = {CONF_SYSTEM: True, CONF_APPS: True, CONF_INTERVALL: 15, CONF_CLAUDE: False}
+CONF_ENTLASTEN = "speicher_entlasten"  # dauerhafte Daten vom Aufräumen des Speichers ausnehmen (ab 1.7.0)
+STANDARD = {CONF_SYSTEM: True, CONF_APPS: True, CONF_INTERVALL: 15, CONF_CLAUDE: False, CONF_ENTLASTEN: True}
 
 # Dienste
 DIENST_AUSWERTEN = "auswerten"

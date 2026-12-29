@@ -32,6 +32,7 @@ from .const import (
     CLAUDE_FRAGE,
     CONF_APPS,
     CONF_CLAUDE,
+    CONF_ENTLASTEN,
     CONF_INTERVALL,
     CONF_SYSTEM,
     CORE_EINMAL,
@@ -180,6 +181,7 @@ class LogsAuswertung:
                                                          event_filter=self._ist_neustart))
         self._abmelden.append(self.hass.bus.async_listen(EVENT_HOMEASSISTANT_STOP, self._beendet))
         self.waechter.an()
+        self._entlasten_planen()
         self._puls()
         self._neustarts_zeigen()
         if self.hass.is_running:
@@ -192,13 +194,39 @@ class LogsAuswertung:
     @callback
     def _puls(self) -> None:
         self.waechter.puls(start=not self.hass.is_running)
+        if (e := self.waechter.entlasten_wenn_moeglich()) is not None:
+            self.hass.data[DOMAIN]["entlastet"] = True
+            self.daten["stillstand"]["entlastet"] = e
         self._puls_ab = self.hass.loop.call_later(stillstand.PULS_S, self._puls)
+
+    @callback
+    def _entlasten_planen(self) -> None:
+        """Einmal je Lauf von Home Assistant den Speicher entlasten (ab 1.7.0). Neu laden ändert daran nichts, die
+        Einstellung ausschalten nimmt es sofort zurück."""
+        merker = self.hass.data[DOMAIN]
+        an = bool(self.opt.get(CONF_ENTLASTEN))
+        if merker.get("entlastet") and an:
+            return
+        self.daten["stillstand"].pop("entlastet", None)  # stammt aus dem Lauf davor oder ist jetzt ausgeschaltet
+        if merker.pop("entlastet", None):
+            stillstand.entlasten_aufheben()
+        if not an:
+            return
+        if self.hass.is_running:  # sonst zählt die Zeit ab dem fertigen Start (_gestartet)
+            self._entlasten_zeitgeber()
+
+    @callback
+    def _entlasten_zeitgeber(self) -> None:
+        self._abmelden.append(async_call_later(self.hass, stillstand.ENTLASTEN_NACH_S,
+                                               callback(lambda _jetzt: self.waechter.entlasten_vormerken())))
 
     @callback
     def _gestartet(self, _event: Event) -> None:
         self._start_ab = None
         self._lauf = {"fertig": time.time()}
         self._frisch_gestartet = time.time()
+        if self.opt.get(CONF_ENTLASTEN) and not self.hass.data[DOMAIN].get("entlastet"):
+            self._entlasten_zeitgeber()
         self._abmelden.append(async_call_later(self.hass, START_WARTEN_S, self._nach_start))
 
     # ------------------------------------------------------------ Neustarts

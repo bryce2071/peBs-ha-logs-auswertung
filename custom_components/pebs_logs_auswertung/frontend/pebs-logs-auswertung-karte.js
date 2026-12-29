@@ -4,7 +4,7 @@
  * und Namen), Änderungen über die Dienste der Integration. Diagramme: eigenes SVG mit Tooltip und Tabellenansicht.
  * Optionen: tab (Start-Reiter: hinweise, sicherheit, tempo, neustarts, flut), titel.
  */
-const VERSION = "1.6.0";
+const VERSION = "1.7.0";
 const DOMAIN = "pebs_logs_auswertung";
 const HERKUNFT = "peBs Logs-Auswertung";
 const STATUS_SENSOR = "sensor.pebs_logs_status";
@@ -3299,6 +3299,8 @@ class PebsLogsAuswertungKarte extends HTMLElement {
     if (!s) return "";
     const art = { speicher: ["Speicher aufräumen", "mdi:broom"], programm: ["Programm", "mdi:cog-outline"], unklar: ["unklar", "mdi:help-circle-outline"] };
     const sp = s.speicher_heute || {};
+    const e = s.entlastet; // ab 1.7.0
+    const an = (this._d.einstellungen || {}).speicher_entlasten;
     const zeigen = s.liste.slice(0, this._sAlle ? 60 : 8);
     const zeilen = zeigen.map((f) => {
       const [name, icon] = art[f.ursache] || art.unklar;
@@ -3309,6 +3311,7 @@ class PebsLogsAuswertungKarte extends HTMLElement {
       ${this._kachel("Heute", fmtZahl(s.heute, 0), `7 Tage: ${fmtZahl(s.woche, 0)}`, "mdi:pause-octagon-outline")}
       ${this._kachel("Längster", s.laengster ? esc(sek(s.laengster)) : "–", "in 7 Tagen", "mdi:timer-alert-outline")}
       ${this._kachel("Speicher aufgeräumt", `${fmtZahl(sp.anzahl || 0, 0)}<small>-mal heute</small>`, sp.anzahl ? `längstes Mal ${esc(sek(sp.laengste))}` : "", "mdi:broom")}
+      ${an ? this._kachel("Speicher entlastet", e ? esc(zeitpunkt(e.zeit)) : "wartet", e ? `davor ${esc(sek(e.vorher))}, ${e.anzahl ? `seitdem höchstens ${esc(sek(e.laengste))}` : "seitdem kaum messbar"}` : "ab 10 min nach dem Start", "mdi:feather") : ""}
     </div>${this._karte("Die letzten Stillstände", zeilen ? `${zeilen}${s.liste.length > 8 ? `<button class="aufklapp fuss-knopf grau" data-aktion="n-stillstand"${this._sAlle ? "" : " data-pebs-weiter"}><span>${this._sAlle ? "Weniger zeigen" : `Alle ${s.liste.length} zeigen`}</span><ha-icon icon="mdi:chevron-${this._sAlle ? "up" : "down"}"></ha-icon></button>` : ""}` : `<div class="leer klein">Noch kein Stillstand über eine Sekunde gemessen 👍</div>`, esc(arten) || "gemessen wird seit Version 1.5")}`;
   }
 
@@ -3323,6 +3326,8 @@ class PebsLogsAuswertungKarte extends HTMLElement {
       ${this._hilfe("stillstand", "Erklärung: Stillstände von Home Assistant (neu in 1.5)", [
         "<b>Was gemessen wird:</b> Zweimal in der Sekunde wird geprüft, ob Home Assistant noch reagiert. Bleibt es länger als eine Sekunde stehen, steht das hier mit Uhrzeit, Dauer und Ursache. So lange reagieren auch Schalter und Automationen nicht.",
         "<b>Speicher aufräumen:</b> Home Assistant räumt seinen Arbeitsspeicher von Zeit zu Zeit auf und hält dabei alles an. Je mehr Daten die Integrationen im Speicher halten, desto länger dauert es.",
+        "<b>Speicher entlastet (neu in 1.7):</b> Frühestens zehn Minuten nach dem Start, gleich nach dem nächsten gründlichen Aufräumen, werden alle dauerhaft gebrauchten Daten vom Aufräumen ausgenommen. Danach geht es viel schneller. Die Kachel zeigt, wie lange das Aufräumen davor und seitdem gedauert hat. Es gilt bis zum nächsten Neustart, danach beginnt es von vorn.",
+        "<b>Ausschalten:</b> Einstellungen → Geräte & Dienste → peBs Logs-Auswertung → Konfigurieren → „Aufräumen des Arbeitsspeichers entlasten“. Das wirkt sofort. Die Entlastung gilt für ganz Home Assistant und kann etwas mehr Arbeitsspeicher kosten.",
         "<b>Programm:</b> Eine Integration hat zu lange am Stück gerechnet. Genannt werden die Integration und die Stelle, an der sie dabei gesehen wurde.",
         "<b>Unklar:</b> Weder das eine noch das andere wurde gesehen, zum Beispiel wenn das ganze Gerät ausgelastet war.",
         "<b>„beim Start“:</b> Während Home Assistant hochfährt, sind Stillstände normal.",

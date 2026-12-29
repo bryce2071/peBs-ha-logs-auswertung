@@ -52,6 +52,10 @@ nachgelesen. Gespeichert bleiben die letzten 300.
 Der Reiter „Tempo“ zeigt, wann ganz Home Assistant länger als eine Sekunde stand, wie lange und warum: Aufräumen des
 Arbeitsspeichers, eine Integration, die zu lange rechnete (mit Stelle), oder unklar.
 
+Ab 1.7.0 entlastet die Integration das Aufräumen: Frühestens zehn Minuten nach dem Start nimmt sie die dauerhaft
+gebrauchten Daten davon aus (`gc.freeze()`), damit Home Assistant dabei nicht mehr sekundenlang steht. Das wirkt auf
+**ganz Home Assistant**, kann etwas mehr Arbeitsspeicher kosten und lässt sich in den Einstellungen ausschalten.
+
 ## Neustart-Zentrale
 
 Arbeiten mehrere Claude-Chats gleichzeitig, startet keiner selbst neu: Jeder trägt mit dem Dienst `neustart` seinen
