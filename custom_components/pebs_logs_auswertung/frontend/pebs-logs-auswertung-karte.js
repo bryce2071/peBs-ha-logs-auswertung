@@ -4,7 +4,7 @@
  * und Namen), Änderungen über die Dienste der Integration. Diagramme: eigenes SVG mit Tooltip und Tabellenansicht.
  * Optionen: tab (Start-Reiter: hinweise, sicherheit, tempo, neustarts, flut), titel.
  */
-const VERSION = "1.5.0";
+const VERSION = "1.6.0";
 const DOMAIN = "pebs_logs_auswertung";
 const HERKUNFT = "peBs Logs-Auswertung";
 const STATUS_SENSOR = "sensor.pebs_logs_status";
@@ -2659,6 +2659,7 @@ class PebsLogsAuswertungKarte extends HTMLElement {
     this._nAuf = new Set(); // Reiter Neustarts: aufgeklappte Einträge
     this._nNurLangsam = false;
     this._nAnzahl = NEUSTARTS_SEITE;
+    this._zHaken = new Map(); // Updates vor dem Neustart: von Hand an- oder abgewählt
     this._aenderung = null;
   }
 
@@ -2860,6 +2861,14 @@ class PebsLogsAuswertungKarte extends HTMLElement {
     // Zustand eines Hinweises (wie „Zu tun“ im peBs Assistenten) und eigener Tag für „später“
     root.querySelectorAll("select.st-wahl[data-hinweis]").forEach((el) => el.addEventListener("change", () => this._hStatusWahl(el)));
     root.querySelectorAll('input[name="h-spaeter-datum"]').forEach((el) => ["input", "change"].forEach((art) => el.addEventListener(art, () => { if (this._hSpaeter) this._hSpaeter.tag = el.value; })));
+    // Updates vor dem Neustart an- und abwählen (Kern und Betriebssystem starten selbst neu – nur eins davon)
+    root.querySelectorAll("input[data-zupdate]").forEach((el) => el.addEventListener("change", () => {
+      const liste = this._d.zentrale?.updates?.liste || [];
+      const u = liste.find((x) => x.id === el.dataset.zupdate);
+      this._zHaken.set(el.dataset.zupdate, el.checked);
+      if (el.checked && ["kern", "system"].includes(u?.art)) liste.forEach((x) => { if (x !== u && ["kern", "system"].includes(x.art)) this._zHaken.set(x.id, false); });
+      this._render();
+    }));
     const tip = root.querySelector(".tooltip");
     const zeigen = (el, x, y) => {
       const karte = root.querySelector("ha-card").getBoundingClientRect();
@@ -2894,18 +2903,42 @@ class PebsLogsAuswertungKarte extends HTMLElement {
       this._meldung(ok ? "Auftrag kopiert. Im neuen Claude-Chat absenden – fehlt der Text dort, einfach einfügen." : "Der neue Claude-Chat öffnet sich mit dem Auftrag.");
       return undefined;
     }
-    if (a === "z-start" || a === "z-trotzdem") {
-      if (!this._zSicher) { this._zSicher = a; this._render(); return undefined; }
-      this._zLaeuft = true;
+    if (a === "z-start") { // erst nach neuen Updates sehen (höchstens alle zehn Minuten), dann nachfragen
+      const alt = Date.parse(this._d.zentrale?.updates?.suche?.zeit || "") || 0;
+      if (Date.now() - alt > 600000) {
+        this._zLaeuft = "Suche nach neuen Updates … (bis zu zwei Minuten)";
+        this._render();
+        await this._dienst("neustart", { aktion: "suchen" });
+        await this._laden();
+        this._zLaeuft = null;
+      }
+      this._zSicher = el.dataset.wert;
       this._render();
-      const r = await this._dienst("neustart", { aktion: "ausfuehren", trotzdem: this._zSicher === "z-trotzdem" });
+      return undefined;
+    }
+    if (a === "z-ja") {
+      const mit = this._zSicher === "updates" ? this._zGewaehlt().map((u) => u.id) : [];
       this._zSicher = null;
-      this._zLaeuft = false;
+      this._zLaeuft = "Neustart wird angestoßen …";
+      this._render();
+      const r = await this._dienst("neustart", { aktion: "ausfuehren", trotzdem: el.dataset.wert === "trotzdem", updates: mit });
+      this._zLaeuft = null;
       if (r?.text) this._meldung(r.text);
       this._render();
       return undefined;
     }
     if (a === "z-nein") { this._zSicher = null; this._render(); return undefined; }
+    if (a === "z-suchen") {
+      return PebsAktualisieren.anbinden(this.shadowRoot).aktualisieren(el, async () => {
+        const r = await this._dienst("neustart", { aktion: "suchen" });
+        return r ? r.text || true : this._letzterFehler || false;
+      });
+    }
+    if (a === "z-abbrechen") {
+      const r = await this._dienst("neustart", { aktion: "abbrechen" });
+      if (r?.text) this._meldung(r.text);
+      return undefined;
+    }
     if (a === "z-weg") {
       const r = await this._dienst("neustart", { aktion: el.dataset.art, chat: el.dataset.chat });
       if (r?.text) this._meldung(r.text);
@@ -3314,6 +3347,37 @@ class PebsLogsAuswertungKarte extends HTMLElement {
     return `<a class="knopf klein" data-aktion="umsetzen" data-auftrag="${esc(auftrag)}" href="https://claude.ai/new?q=${encodeURIComponent(auftrag)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none"><ha-icon icon="mdi:auto-fix"></ha-icon>Umsetzen lassen</a>`;
   }
 
+  _zGewaehlt() { return (this._d?.zentrale?.updates?.liste || []).filter((u) => this._zHaken.get(u.id) ?? u.empfohlen); }
+
+  /* Offene Updates mit Haken – was davon vor dem Neustart installiert wird (ab 1.6). */
+  _zUpdates(z) {
+    const u = z.updates;
+    if (!u) return "";
+    const an = new Set(this._zGewaehlt().map((x) => x.id));
+    const zeilen = (u.liste || []).map((x) => `<label class="z-update"><input type="checkbox" data-zupdate="${esc(x.id)}"${an.has(x.id) ? " checked" : ""}><span class="z-text"><b>${esc(x.name)}</b> <span class="chip">${esc(x.art_name)}</span><span class="klein">${esc(x.von)} → ${esc(x.auf)}${x.hinweis ? ` · ${esc(x.hinweis)}` : ""}</span></span></label>`).join("");
+    const suche = u.suche || {};
+    return `<div class="z-updates"><b>Offene Updates${(u.liste || []).length ? ` <span class="zahl grau">${u.liste.length}</span>` : ""}</b>
+      ${zeilen || `<div class="klein">Keine offenen Updates bekannt.</div>`}
+      ${(u.andere || []).length ? `<div class="klein">Außerdem offen, hat mit dem Neustart nichts zu tun: ${u.andere.map(esc).join(", ")}.</div>` : ""}
+      ${suche.hinweis ? `<div class="klein" style="color:${STATUS.ernst}">${esc(suche.hinweis)}</div>` : ""}
+      <div class="z-knoepfe"><button class="knopf flach klein" data-aktion="z-suchen" data-pebs-ak="${suche.laeuft ? "laeuft" : ""}" data-pebs-ak-text="Suche läuft …|Gesucht|Nicht alles geprüft"><ha-icon icon="mdi:refresh"></ha-icon>Nach Updates suchen</button><span class="klein z-zeit">${esc(pebsStand(suche.zeit))}</span></div></div>`;
+  }
+
+  /* Ausgelöster Neustart: worauf er wartet, welches Update gerade läuft – oder warum er nicht stattfand. */
+  _zAuftrag(a) {
+    const PHASE = { wartet: ["mdi:timer-sand", "Neustart ausgelöst – wartet noch"], updates: ["mdi:package-down", "Updates werden installiert"],
+      neustart: ["mdi:restart", "Home Assistant startet neu …"], letztes: ["mdi:package-up", "Letztes Update – danach startet alles neu"],
+      abgebrochen: ["mdi:cancel", "Neustart abgebrochen"], abgelaufen: ["mdi:timer-off-outline", "Nicht neu gestartet"],
+      fehler: ["mdi:alert-circle-outline", "Da ging etwas schief"], unterbrochen: ["mdi:alert-circle-outline", "Nicht neu gestartet"] };
+    const STAND = { offen: ["mdi:circle-outline", "wartet"], laeuft: ["mdi:progress-download", "wird installiert …"], fertig: ["mdi:check-circle-outline", "installiert"], fehler: ["mdi:close-circle-outline", "fehlgeschlagen"] };
+    const [icon, titel] = PHASE[a.phase] || PHASE.fehler;
+    const zeilen = (a.updates || []).map((u) => { const [i, t] = STAND[u.stand] || STAND.offen; const text = u.stand === "offen" && !a.aktiv ? "nicht installiert" : t;
+      return `<div class="z-schritt ${esc(u.stand)}"><ha-icon icon="${i}"></ha-icon><span class="z-text">${esc(u.name)} ${esc(u.auf)} – ${text}</span></div>`; }).join("");
+    const knopf = !a.aktiv ? `<button class="knopf flach" data-aktion="z-abbrechen">Gelesen</button>`
+      : ["wartet", "updates"].includes(a.phase) ? `<button class="knopf flach" data-aktion="z-abbrechen"><ha-icon icon="mdi:close"></ha-icon>Neustart abbrechen</button>` : "";
+    return `<div class="z-auftrag${a.aktiv ? "" : " ernst"}"><div class="z-stand"><ha-icon icon="${icon}"></ha-icon><b>${titel}</b></div>${a.text ? `<div class="klein">${esc(a.text)}</div>` : ""}${zeilen}${knopf ? `<div class="z-knoepfe">${knopf}</div>` : ""}</div>`;
+  }
+
   /* Neustart-Zentrale: Wünsche der Claude-Chats, wer noch arbeitet, ein Knopf für alle und wie der letzte lief. */
   _zentrale() {
     const z = this._d.zentrale;
@@ -3325,23 +3389,41 @@ class PebsLogsAuswertungKarte extends HTMLElement {
     const zeile = (icon, kopf, text, art, chat) => `<div class="z-zeile"><ha-icon icon="${icon}"></ha-icon><div class="z-text"><b>${esc(kopf)}</b><div class="klein">${text}</div></div><button class="link" data-aktion="z-weg" data-art="${art}" data-chat="${esc(chat)}">entfernen</button></div>`;
     const wuensche = w.map((x) => zeile("mdi:restart-alert", x.chat, `${(x.was || []).map(esc).join(", ")} · ${esc(zeitpunkt(x.zeit))}`, "zurueckziehen", x.chat)).join("");
     const arbeiten = arbeit.map((x) => zeile("mdi:progress-wrench", `${x.chat} arbeitet noch`, `${x.was ? `${esc(x.was)} · ` : ""}höchstens bis ${esc(String(x.bis).slice(11, 16))} Uhr`, "fertig", x.chat)).join("");
+    const auftrag = z.auftrag?.phase ? z.auftrag : null;
+    const gewaehlt = this._zGewaehlt();
+    const n = gewaehlt.length;
+    const offen = (z.updates?.liste || []).length;
     let knopf;
-    if (this._zLaeuft) knopf = `<div class="z-stand"><ha-icon icon="mdi:progress-clock"></ha-icon>Neustart wird angestoßen …</div>`;
-    else if (fest.length) knopf = `<div class="z-stand ernst"><ha-icon icon="mdi:hand-back-right-outline"></ha-icon>${fest.map((h) => esc(h.text)).join(" ")} Danach geht der Neustart wieder.</div>`;
-    else if (this._zSicher) knopf = `<div class="z-stand">Home Assistant ist dann etwa ${esc(minuten((this._d.neustarts || [])[0]?.normal?.dauer || 215))} Minuten nicht da. Sind alle Chats fertig?</div><div class="z-knoepfe"><button class="knopf" data-aktion="${this._zSicher}"><ha-icon icon="mdi:restart"></ha-icon>Ja, neu starten</button><button class="knopf flach" data-aktion="z-nein">Nein</button></div>`;
-    else knopf = `<div class="z-knoepfe"><button class="knopf ${w.length && !arbeit.length ? "" : "flach"}" data-aktion="${arbeit.length ? "z-trotzdem" : "z-start"}"><ha-icon icon="mdi:restart"></ha-icon>${arbeit.length ? "Trotzdem neu starten" : "Jetzt neu starten"}</button></div>`;
+    if (auftrag?.aktiv) knopf = "";
+    else if (this._zLaeuft) knopf = `<div class="z-stand"><ha-icon icon="mdi:progress-clock"></ha-icon>${esc(this._zLaeuft)}</div>`;
+    else if (this._zSicher) {
+      const mit = this._zSicher === "updates" && n;
+      const warten = [...fest.map((h) => h.text), ...arbeit.map((x) => `„${x.chat}“ arbeitet noch.`)];
+      const dauer = esc(minuten((this._d.neustarts || [])[0]?.normal?.dauer || 215));
+      knopf = `<div class="z-stand">${mit ? `Zuerst ${n === 1 ? "wird 1 Update" : `werden ${n} Updates`} installiert: ${gewaehlt.map((u) => `${esc(u.name)} ${esc(u.auf)}`).join(", ")}. Danach` : `${offen ? `${offen === 1 ? "1 Update bleibt" : `${offen} Updates bleiben`} offen. ` : ""}Dann`} ist Home Assistant etwa ${dauer} Minuten nicht da.${gewaehlt.some((u) => mit && ["kern", "system"].includes(u.art)) ? " Mit Backup und Update von Home Assistant dauert es deutlich länger." : ""}</div>
+        ${warten.length ? `<div class="z-stand ernst"><ha-icon icon="mdi:timer-sand"></ha-icon><span>${warten.map(esc).join(" ")} Der Neustart wartet darauf, höchstens 30 Minuten.</span></div>` : ""}
+        <div class="z-knoepfe"><button class="knopf" data-aktion="z-ja"><ha-icon icon="mdi:restart"></ha-icon>${warten.length ? "Ja, sobald es geht" : "Ja, neu starten"}</button>${arbeit.length ? `<button class="knopf flach" data-aktion="z-ja" data-wert="trotzdem">Nicht auf die Chats warten</button>` : ""}<button class="knopf flach" data-aktion="z-nein">Nein</button></div>`;
+    } else knopf = `<div class="z-knoepfe">${n ? `<button class="knopf" data-aktion="z-start" data-wert="updates"><ha-icon icon="mdi:package-up"></ha-icon>${n === 1 ? "1 Update" : `${n} Updates`} installieren und neu starten</button>` : ""}<button class="knopf ${w.length && !n ? "" : "flach"}" data-aktion="z-start" data-wert="${n ? "nur" : "updates"}"><ha-icon icon="mdi:restart"></ha-icon>${n ? "Nur neu starten" : "Jetzt neu starten"}</button></div>`;
+    const updates = auftrag?.aktiv ? "" : this._zUpdates(z);
+    const lu = l.updates || [];
+    const luText = lu.length ? ` Updates: ${lu.map((u) => `${esc(u.name)} ${esc(u.auf)} ${u.stand === "fertig" ? "installiert" : u.stand === "fehler" ? `<b>fehlgeschlagen</b> (${esc(u.fehler)})` : "nicht installiert"}`).join(", ")}.` : "";
     const fehlt = l.nicht_da || [];
-    const ergebnis = l.hoch ? `<div class="z-ergebnis"><ha-icon icon="${fehlt.length ? "mdi:alert-circle-outline" : "mdi:check-circle-outline"}" style="color:${fehlt.length ? STATUS.ernst : STATUS.gut}"></ha-icon><div class="z-text"><b>Letzter Neustart ${esc(zeitpunkt(l.hoch))}</b><div class="klein">${fehlt.length ? `${l.endgueltig ? "Nicht wieder da" : "Noch nicht da"}: ${fehlt.map((x) => esc(x.name)).join(", ")}.` : "Alles wieder da."}${l.endgueltig ? "" : " Endgültig geprüft wird zehn Minuten nach dem Start."}${(l.erledigt || []).length ? ` Erledigt für: ${l.erledigt.map((x) => esc(x.chat)).join(", ")}.` : ""}${(l.gefragt || []).length ? " Claude sieht sich den Neustart an – die Antwort steht unten am Eintrag." : ""}</div></div></div>` : "";
+    const ergebnis = l.hoch ? `<div class="z-ergebnis"><ha-icon icon="${fehlt.length ? "mdi:alert-circle-outline" : "mdi:check-circle-outline"}" style="color:${fehlt.length ? STATUS.ernst : STATUS.gut}"></ha-icon><div class="z-text"><b>Letzter Neustart ${esc(zeitpunkt(l.hoch))}</b><div class="klein">${fehlt.length ? `${l.endgueltig ? "Nicht wieder da" : "Noch nicht da"}: ${fehlt.map((x) => esc(x.name)).join(", ")}.` : "Alles wieder da."}${l.endgueltig ? "" : " Endgültig geprüft wird zehn Minuten nach dem Start."}${(l.erledigt || []).length ? ` Erledigt für: ${l.erledigt.map((x) => esc(x.chat)).join(", ")}.` : ""}${luText}${(l.gefragt || []).length ? " Claude sieht sich den Neustart an – die Antwort steht unten am Eintrag." : ""}</div></div></div>` : "";
     return `<div class="zentrale"><h3><ha-icon icon="mdi:source-merge"></ha-icon>Neustart-Zentrale${w.length ? ` <span class="zahl">${w.length}</span>` : ""}</h3>
       ${w.length ? `<div class="klein">${mz(w.length, "Chat wartet", "Chats warten")} auf einen Neustart – einer reicht für alle.</div>` : `<div class="klein">Kein Chat wartet auf einen Neustart.</div>`}
-      ${wuensche}${arbeiten}${knopf}${ergebnis}
-      ${this._hilfe("zentrale", "Erklärung: So funktioniert die Neustart-Zentrale (neu in 1.4)", [
+      ${wuensche}${arbeiten}${auftrag ? this._zAuftrag(auftrag) : ""}${updates}${knopf}${ergebnis}
+      ${this._hilfe("zentrale", "Erklärung: So funktioniert die Neustart-Zentrale (erweitert in 1.6)", [
         "<b>Wozu:</b> Arbeitest du in mehreren Chats gleichzeitig, startet keiner mehr selbst neu. Jeder Chat trägt hier nur ein, wofür er einen Neustart braucht. Du startest einmal für alle.",
-        "<b>„Arbeitet noch“</b> meldet ein Chat, der gerade mitten in einer Installation steckt. Das läuft von selbst ab, falls er sich nicht zurückmeldet. Mit „Trotzdem neu starten“ kannst du es übergehen.",
-        "<b>Update oder Backup:</b> Läuft gerade eines, geht der Neustart nicht – auch nicht mit „Trotzdem“. Hat die Konfiguration einen Fehler, startet Home Assistant ebenfalls nicht neu und der Grund steht hier.",
-        "<b>Im Chat geht es auch:</b> Schreib „jetzt neu starten“, dann löst Claude denselben Neustart mit denselben Prüfungen aus.",
+        "<b>Updates gleich mitmachen (neu in 1.6):</b> Hier stehen die offenen Updates von Home Assistant, den Apps und dem Marketplace. Was einen Haken hat, wird nacheinander installiert, danach startet Home Assistant einmal neu. Beim Tippen auf den Knopf wird vorher noch einmal nach neuen Updates gesucht, wenn das länger als zehn Minuten her ist.",
+        "<b>Ohne Haken</b> sind die große Monatsversion von Home Assistant (z. B. 2027.1), weil sie Integrationen lahmlegen kann, und das Betriebssystem, weil dabei das ganze Gerät neu startet. Du kannst sie selbst anhaken, aber nur eins von beiden auf einmal. Vor einem Update von Home Assistant oder dem Betriebssystem wird ein Backup gemacht.",
+        "<b>Nicht dabei</b> sind Firmware von Geräten, die NAS und ihre Container und der Supervisor, der sich normalerweise selbst aktualisiert.",
+        "<b>Schlägt ein Update fehl,</b> wird nicht neu gestartet und der Grund steht hier. Was schon installiert ist, bleibt als Wunsch in der Liste, denn es wirkt erst nach einem Neustart.",
+        "<b>Warten statt abbrechen (neu in 1.6):</b> Läuft gerade ein Update oder Backup oder meldet ein Chat „arbeitet noch“, wartet der Neustart, höchstens 30 Minuten, und startet dann von selbst. „Neustart abbrechen“ geht, bis Home Assistant wirklich herunterfährt. Auf die Chats musst du nicht warten, auf Update und Backup immer.",
+        "<b>„Arbeitet noch“</b> meldet ein Chat, der gerade mitten in einer Installation steckt. Das läuft von selbst ab, falls er sich nicht zurückmeldet.",
+        "<b>Fehler in der Konfiguration:</b> Dann startet Home Assistant nicht neu und der Grund steht hier.",
+        "<b>Im Chat geht es auch:</b> Schreib „jetzt neu starten“ oder „Updates installieren und neu starten“, dann löst Claude dasselbe mit denselben Prüfungen aus.",
         "<b>Danach</b> wird verglichen, ob alle Integrationen von vorher wieder laufen – nach anderthalb und endgültig nach zehn Minuten.",
-        "<b>Kein Neustart von selbst:</b> Auch nachts nicht, damit Alarme nicht unbemerkt ausfallen. Offene Wünsche bleiben 14 Tage stehen; die orange Zahl erinnert daran.",
+        "<b>Kein Neustart ohne dich:</b> Auch nachts nicht, damit Alarme nicht unbemerkt ausfallen. Offene Wünsche bleiben 14 Tage stehen; die orange Zahl erinnert daran.",
         `<b>Claude sieht nach:</b> War ein Neustart langsam oder unerwartet, fehlt etwas oder gibt es eine neue Warnung, geht nach zehn Minuten eine Frage an Claude – höchstens drei am Tag, dieselbe Sache nur einmal in 7 Tagen. Zurzeit ist das <b>${z.claude ? "eingeschaltet" : "ausgeschaltet"}</b> (Einstellungen → Geräte &amp; Dienste → peBs Logs-Auswertung → Konfigurieren).`,
       ])}</div>`;
   }
@@ -3568,6 +3650,13 @@ class PebsLogsAuswertungKarte extends HTMLElement {
       .z-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
       .z-stand { margin-top: 10px; display: flex; gap: 8px; align-items: center; } .z-stand.ernst ha-icon { color: ${STATUS.ernst}; flex: none; }
       .z-knoepfe { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 4px; } .z-knoepfe .knopf { min-height: 40px; }
+      .z-updates .zahl.grau { background: var(--rand); color: var(--ink2); }
+      .z-updates, .z-auftrag { padding: 8px 0 0; border-top: 1px solid var(--rand); margin-top: 6px; }
+      .z-update { display: flex; align-items: flex-start; gap: 10px; padding: 8px 0; cursor: pointer; } .z-update input { width: 20px; height: 20px; margin: 1px 0 0; flex: none; accent-color: var(--akzent); }
+      .z-update .klein { display: block; } .z-zeit { align-self: center; }
+      .z-auftrag .z-stand { margin-top: 2px; } .z-auftrag .z-stand ha-icon { flex: none; color: var(--akzent); } .z-auftrag.ernst .z-stand ha-icon { color: ${STATUS.ernst}; }
+      .z-schritt { display: flex; align-items: flex-start; gap: 8px; padding: 4px 0; } .z-schritt ha-icon { --mdc-icon-size: 18px; color: var(--ink2); flex: none; }
+      .z-schritt.fertig ha-icon { color: ${STATUS.gut}; } .z-schritt.fehler ha-icon { color: ${STATUS.kritisch}; } .z-schritt.laeuft ha-icon { color: var(--akzent); }
       .neustart { border: 1px solid var(--rand); border-left: 3px solid ${STATUS.gut}; border-radius: 10px; margin: 6px 0; }
       .neustart.langsam { border-left-color: ${STATUS.ernst}; background: color-mix(in srgb, ${STATUS.ernst} 7%, transparent); } .neustart.kritisch { border-left-color: ${STATUS.kritisch}; }
       .n-kopf { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; cursor: pointer; }

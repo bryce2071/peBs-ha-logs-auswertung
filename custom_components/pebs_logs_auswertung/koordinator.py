@@ -25,7 +25,8 @@ from homeassistant.helpers.storage import Store
 from homeassistant.loader import async_get_loaded_integration
 from homeassistant.util import dt as dt_util
 
-from . import auswertung, hinweise, neustarts, quellen, stillstand, zeilen, zentrale
+from . import auswertung, hinweise, neustarts, quellen, stillstand, updates, zeilen, zentrale
+from .ablauf import Ablauf
 from .const import (
     ABRUF_ZEIT_LANG_S,
     CLAUDE_FRAGE,
@@ -111,6 +112,7 @@ class LogsAuswertung:
         self.waechter = stillstand.Waechter()  # ab 1.5.0
         self._puls_ab: asyncio.TimerHandle | None = None
         self._stand_neu = False
+        self.ablauf = Ablauf(self)  # Neustart auslösen, davor Updates (ab 1.6.0)
 
     # ------------------------------------------------------------ Grundlagen
 
@@ -300,9 +302,13 @@ class LogsAuswertung:
             await self._lauf_ergaenzen()
         except Exception as err:  # noqa: BLE001 – ohne diese Angaben bleibt der Neustart aus dem Journal
             _LOGGER.debug("Angaben zum Neustart nicht gelesen: %s", err)
+        if not self._frisch_gestartet and self.ablauf.verwaist:
+            # nicht beim Start von Home Assistant geladen: von dem Auftrag weiß niemand mehr, wie weit er kam
+            updates.ohne_neustart(self.daten["zentrale"], "unterbrochen", "Unterbrochen. Bitte noch einmal auslösen.")
         if frisch := self._frisch_gestartet:
             self._frisch_gestartet = None
-            zentrale.nach_start(self.daten["zentrale"], frisch, time.time(), self._eintraege())
+            punkte = updates.abschliessen(self.daten["zentrale"], self.ablauf.versionen())
+            zentrale.nach_start(self.daten["zentrale"], frisch, time.time(), self._eintraege())["updates"] = punkte
             self._abmelden.append(async_call_later(self.hass, NACHKONTROLLE_S, self._nachkontrolle))
         elif (rest := zentrale.kontrolle_offen(self.daten["zentrale"], time.time(), NACHKONTROLLE_S)) is not None:
             # ab 1.5.0: neu geladen, bevor die zweite Kontrolle lief (z. B. Einstellungen gespeichert)
@@ -310,6 +316,7 @@ class LogsAuswertung:
         await self.async_auswerten("Start")
 
     async def async_stop(self) -> None:
+        await self.ablauf.beenden()
         for ab in self._abmelden:
             try:
                 ab()
@@ -348,7 +355,7 @@ class LogsAuswertung:
                 if s.attributes.get("in_progress") not in (None, False)]
 
     @callback
-    def _hindernisse(self) -> list[dict[str, Any]]:
+    def hindernisse(self) -> list[dict[str, Any]]:
         return zentrale.hindernisse(self.daten["zentrale"], time.time(), self._backup_laeuft(), self._updates_laufen())
 
     @callback
@@ -360,20 +367,28 @@ class LogsAuswertung:
         def zeit(x: float | None) -> str:
             return auswertung.iso(x, self.tz)
 
-        letzter = z["letzter"]
+        letzter, auftrag = z["letzter"], z["auftrag"]
+        offen, andere = self.ablauf.offen()
+        suche = self.ablauf.suche
         return {
+            "updates": {"liste": offen, "andere": andere, "suche": {**suche, "zeit": zeit(suche["zeit"])}},
+            "auftrag": {**copy.deepcopy(auftrag), "zeit": zeit(auftrag["zeit"]), "aktiv": updates.aktiv(z)} if auftrag else {},
             "wuensche": [{**w, "zeit": zeit(w["zeit"])} for w in z["wuensche"]],
             "arbeit": [{**a, "bis": zeit(a["bis"])} for a in z["arbeit"]],
-            "hindernisse": self._hindernisse(), "claude": bool(self.opt.get(CONF_CLAUDE)),
+            "hindernisse": self.hindernisse(), "claude": bool(self.opt.get(CONF_CLAUDE)),
             "letzter": {**letzter, "hoch": zeit(letzter["hoch"]), "geprueft": zeit(letzter["geprueft"]),
                         "erledigt": [{**w, "zeit": zeit(w["zeit"])} for w in letzter["erledigt"]]} if letzter else {},
         }
 
-    async def _zentrale_geaendert(self) -> None:
+    @callback
+    def zentrale_zeigen_neu(self) -> None:
         self.ergebnis["zentrale"] = self._zentrale_zeigen()
         self.aenderung += 1
-        await self.speicher.async_save(self.daten)
         async_dispatcher_send(self.hass, SIGNAL_NEU)
+
+    async def zentrale_geaendert(self) -> None:
+        await self.speicher.async_save(self.daten)
+        self.zentrale_zeigen_neu()
 
     async def async_neustart(self, d: dict[str, Any], context: Context) -> dict[str, Any]:
         """Dienst ``neustart``: Wünsche der Chats sammeln, einmal für alle neu starten, danach nachsehen."""
@@ -383,11 +398,25 @@ class LogsAuswertung:
         if aktion == "stand":
             return {"ok": True, **self._zentrale_zeigen()}
         if aktion == "ausfuehren":
-            return await self._neu_starten(bool(d.get("trotzdem")), context)
+            r = await self.ablauf.starten(d.get("updates") or [], bool(d.get("empfohlene_updates")),
+                                          bool(d.get("trotzdem")), context)
+            return {**r, **self._zentrale_zeigen()}
+        if aktion == "suchen":
+            await self.ablauf.suchen(immer=True)
+            return {"ok": True, "text": self.ablauf.suche["hinweis"], **self._zentrale_zeigen()}
+        if aktion == "abbrechen":
+            r = await self.ablauf.abbrechen()
+            await self.zentrale_geaendert()
+            return {**r, **self._zentrale_zeigen()}
         if aktion == "wunsch":
             r = zentrale.wuenschen(z, chat, d.get("was"), jetzt)
         elif aktion == "arbeite":
             r = zentrale.arbeiten(z, chat, d.get("was"), d.get("minuten"), jetzt)
+            if r["ok"] and updates.aktiv(z):
+                r["text"] = ("Achtung: Der Nutzer hat den Neustart schon ausgelöst. Er wartet höchstens "
+                             f"{updates.WARTEN_MAX_S // 60} Minuten – bitte schnell fertig werden und „fertig“ melden."
+                             if z["auftrag"]["phase"] == "wartet" and not z["auftrag"]["trotzdem"] else
+                             "Achtung: Der Neustart läuft schon – jetzt nichts installieren, erst danach.")
         elif aktion == "zurueckziehen":
             r = {"ok": True, "text": "Aus der Liste genommen." if zentrale.zurueckziehen(z, chat)
                  else "Dazu stand kein Wunsch in der Liste."}
@@ -395,22 +424,8 @@ class LogsAuswertung:
             r = {"ok": True, "text": "Danke – von hier aus spricht nichts mehr gegen einen Neustart."
                  if zentrale.fertig(z, chat) else "Dazu war nichts gemeldet."}
         if r["ok"]:
-            await self._zentrale_geaendert()
+            await self.zentrale_geaendert()
         return {**r, **self._zentrale_zeigen()}
-
-    async def _neu_starten(self, trotzdem: bool, context: Context) -> dict[str, Any]:
-        """Prüfen und neu starten. Update und Backup lassen sich nie übergehen, „arbeitet noch“ nur mit trotzdem. Die
-        Konfiguration prüft Home Assistant dabei selbst – mit Fehler startet es nicht neu."""
-        dagegen = [h for h in self._hindernisse() if h["fest"] or not trotzdem]
-        if dagegen:
-            return {"ok": False, "grund": "hindernis", "hindernisse": dagegen,
-                    "text": "Nicht neu gestartet. " + " ".join(h["text"] for h in dagegen)}
-        await self.speicher.async_save(self.daten)
-        try:
-            await self.hass.services.async_call("homeassistant", "restart", {}, blocking=True, context=context)
-        except Exception as err:  # noqa: BLE001 – z. B. Fehler in der Konfiguration: der Grund gehört in die Karte
-            return {"ok": False, "grund": "fehler", "text": f"Nicht neu gestartet: {str(err)[:400]}"}
-        return {"ok": True, "text": "Home Assistant startet neu – das dauert etwa 4 Minuten."}
 
     async def _nachkontrolle(self, _jetzt: Any = None) -> None:
         """Zehn Minuten nach dem Start: Ist alles wieder da? Auffälliges auf Wunsch von Claude ansehen lassen."""
@@ -424,7 +439,7 @@ class LogsAuswertung:
             await self._claude_fragen(letzter)
         except Exception as err:  # noqa: BLE001 – die Frage ist nur ein Zusatz
             _LOGGER.debug("Frage zum Neustart nicht gestellt: %s", err)
-        await self._zentrale_geaendert()
+        await self.zentrale_geaendert()
 
     async def _claude_fragen(self, letzter: dict[str, Any]) -> None:
         if not self.opt.get(CONF_CLAUDE) or not self.hass.services.has_service(*CLAUDE_FRAGE):
@@ -634,6 +649,8 @@ class LogsAuswertung:
                                                         for h in liste), zugriffe["woche"],
                                             flut["heute"]["warnungen"], flut["heute"]["fehler"],
                                             tuple(h["art"] for h in self.ergebnis["zentrale"]["hindernisse"]),
+                                            tuple((u["id"], u["auf"]) for u in
+                                                  self.ergebnis["zentrale"]["updates"]["liste"]),
                                             self.ergebnis["stillstand"]["woche"]))
 
     def _zustand_hinweis(self, vorlage: dict[str, Any], art: str, zusatz: str) -> dict[str, Any]:

@@ -63,7 +63,9 @@
         "zurueckziehen": "Wunsch zurückziehen",
         "arbeite": "arbeite noch – nicht neu starten",
         "fertig": "fertig",
-        "ausfuehren": "jetzt neu starten"
+        "ausfuehren": "jetzt neu starten",
+        "suchen": "nach Updates suchen",
+        "abbrechen": "ausgelösten Neustart abbrechen"
       }
     }
   },
@@ -160,7 +162,15 @@
         },
         "trotzdem": {
           "name": "Trotzdem",
-          "description": "Auch neu starten, wenn ein Chat noch arbeitet. Update und Backup lassen sich nicht übergehen."
+          "description": "Auch neu starten, wenn ein Chat noch arbeitet. Auf Update und Backup wird immer gewartet."
+        },
+        "updates": {
+          "name": "Updates",
+          "description": "Nur bei „jetzt neu starten“: diese Update-Entitäten vorher installieren."
+        },
+        "empfohlene_updates": {
+          "name": "Empfohlene Updates",
+          "description": "Nur bei „jetzt neu starten“: vorher nach Updates suchen und alle vorgeschlagenen installieren (ohne große Monatsversion und Betriebssystem)."
         }
       }
     }

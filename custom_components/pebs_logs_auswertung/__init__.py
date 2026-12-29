@@ -76,11 +76,13 @@ SCHEMA_DATEN = vol.Schema({
 # Neustart-Zentrale: Claude-Chats tragen Wünsche ein, neu gestartet wird einmal für alle
 SCHEMA_NEUSTART = vol.Schema({
     vol.Optional("aktion", default="stand"): vol.In(["stand", "wunsch", "zurueckziehen", "arbeite", "fertig",
-                                                     "ausfuehren"]),
+                                                     "ausfuehren", "suchen", "abbrechen"]),
     vol.Optional("chat", default=""): vol.All(cv.string, vol.Length(max=200)),
     vol.Optional("was", default=""): vol.All(cv.string, vol.Length(max=1000)),
     vol.Optional("minuten"): vol.All(vol.Coerce(int), vol.Range(min=1, max=120)),
     vol.Optional("trotzdem", default=False): cv.boolean,
+    vol.Optional("updates", default=list): vol.All(cv.entity_ids, vol.Length(max=300)),
+    vol.Optional("empfohlene_updates", default=False): cv.boolean,
 })
 
 

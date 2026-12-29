@@ -9,6 +9,7 @@ Aufbau von ``daten["zentrale"]``:
 - ``arbeit``: [{chat, was, bis}] – bitte noch nicht neu starten
 - ``geladen``: {Eintrags-Kennung: Titel} – was vor dem Herunterfahren lief
 - ``letzter``: Ergebnis des letzten Neustarts mit den erledigten Wünschen
+- ``auftrag``: der ausgelöste Neustart mit seinen Updates (ab 1.6.0, siehe ``updates.py``)
 - ``gefragt``: [{zeit, spur}] – wozu Claude zuletzt gefragt wurde (nicht zweimal dasselbe)
 """
 
@@ -27,7 +28,7 @@ GLEICH_HALTEN_S = 7 * 86400  # dieselbe Auffälligkeit höchstens einmal in dies
 
 def ergaenzen(z: dict[str, Any]) -> dict[str, Any]:
     """Fehlende Felder anlegen (ändert z und gibt es zurück)."""
-    for k, v in (("wuensche", []), ("arbeit", []), ("geladen", {}), ("letzter", {}), ("gefragt", [])):
+    for k, v in (("wuensche", []), ("arbeit", []), ("geladen", {}), ("letzter", {}), ("gefragt", []), ("auftrag", {})):
         if not isinstance(z.get(k), type(v)):
             z[k] = v
     return z

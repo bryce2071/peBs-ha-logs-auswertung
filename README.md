@@ -55,7 +55,10 @@ Arbeitsspeichers, eine Integration, die zu lange rechnete (mit Stelle), oder unk
 ## Neustart-Zentrale
 
 Arbeiten mehrere Claude-Chats gleichzeitig, startet keiner selbst neu: Jeder trägt mit dem Dienst `neustart` seinen
-Wunsch ein, du startest im Reiter „Neustarts“ einmal für alle. Läuft ein Update oder Backup, geht der Neustart nicht.
+Wunsch ein, du startest im Reiter „Neustarts“ einmal für alle. Läuft ein Update oder Backup, wartet der Neustart darauf
+(höchstens 30 Minuten). Offene Updates von Home Assistant, Apps und Marketplace stehen mit Haken in der Liste und werden
+auf Wunsch vorher installiert; die große Monatsversion und das Betriebssystem sind nicht vorgeschlagen. Schlägt ein Update
+fehl, wird nicht neu gestartet.
 Danach wird verglichen, ob alle Integrationen wieder laufen. Auf Wunsch geht nach einem auffälligen Neustart eine Frage
 an Claude (über peBs Assistent).
 

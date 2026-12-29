@@ -14,6 +14,8 @@ Durchsucht die Logs von Home Assistant nach Angriffsversuchen, Bremsen, Blockade
 | Zustände der Hinweise (wie „Zu tun“ im peBs Assistenten), Verbund-Kennung | `hinweise.py` |
 | Neustarts: Liste, Dauer, Analyse langsamer Neustarts | `neustarts.py` |
 | Neustart-Zentrale: Wünsche, Hindernisse, Prüfung danach, wann Claude gefragt wird | `zentrale.py` |
+| Updates vor dem Neustart: was offen ist, Vorschlag, Reihenfolge, Zustände des Auftrags | `updates.py` |
+| Neustart auslösen: warten, Updates installieren, neu starten, abbrechen, nach Updates suchen | `ablauf.py` |
 | Stillstände messen (Puls, Speicherbereinigung, Programmstelle), Reiter „Tempo“ | `stillstand.py` |
 | Mitschreiben am Haupt-Logger (Warnung und höher), Einträge aus Protokoll und Journal | `sammler.py` |
 | Journale und App-Liste über den Supervisor holen | `quellen.py` |
@@ -57,7 +59,7 @@ Durchsucht die Logs von Home Assistant nach Angriffsversuchen, Bremsen, Blockade
   (`python -m pytest tests`). Home Assistant nur in `koordinator.py`, `sammler.py`, `quellen.py`, `__init__.py`.
 - **Neue Regel:** in `regeln.py` anlegen (Reihenfolge = Rang, die erste passende gewinnt), mit Erklärung `text`
   und Schritten `tun`; eine Beispielzeile in `tests/beispiele.py` und eine Zeile in `tests/test_regeln.py`.
-- **Nur lesen:** Die Integration verändert nichts am System, außer dem Neustart über den Dienst `neustart`. `sammler.emit` läuft im schreibenden Programmteil und
+- **Nur lesen:** Die Integration verändert nichts am System, außer Neustart und angehakten Updates über den Dienst `neustart`. `sammler.emit` läuft im schreibenden Programmteil und
   darf nichts Teures tun und nie selbst ins Log schreiben.
 - **Karte:** Die Blöcke „gleich in allen peBs-Karten“ (PebsPosition … PebsVerbund) unverändert lassen. Neue
   Funktionen in der Karte als zugeklappte Erklärung (`_hilfe`) auf dem betroffenen Reiter beschreiben.
@@ -78,9 +80,23 @@ Durchsucht die Logs von Home Assistant nach Angriffsversuchen, Bremsen, Blockade
   eingetragen ist. **Nie selbst neu starten** (auch nicht über `ha_restart`). Erst wenn der Nutzer im Chat „neu
   starten“ sagt: `aktion: ausfuehren`; `trotzdem: true` nur, wenn er auch das will. Er kann auch selbst in der Karte
   tippen. Nach dem Start `aktion: stand` → `letzter` (`nicht_da`, `erledigt`, `endgueltig`).
-- Update und Backup sperren immer, „arbeite noch“ läuft nach höchstens 120 Minuten ab. Die Konfiguration prüft
-  `homeassistant.restart` selbst.
-- Kein Neustart von selbst, auch nicht nachts: Die Loop-Alarme hängen an Home Assistant.
+- Auf Update und Backup wird immer gewartet, auf „arbeite noch“ (läuft nach höchstens 120 Minuten ab) nur ohne `trotzdem`.
+  Die Konfiguration prüft `homeassistant.restart` selbst.
+- **Updates mitmachen und warten (ab 1.6.0,** Wunsch des Nutzers vom 29.12.2026: nicht erst nach dem Neustart merken, dass
+  noch Updates offen waren**):** `ausfuehren` legt einen Auftrag an (`daten["zentrale"]["auftrag"]`, Phasen in `updates.py`)
+  und kehrt gleich zurück; `Ablauf._lauf` wartet (`WARTEN_MAX_S`), installiert nacheinander, wartet noch einmal, startet neu.
+  Felder: `updates` (Entitäten), `empfohlene_updates` (sucht vorher selbst). Aktionen `suchen`, `abbrechen` (bei einem
+  beendeten Auftrag: Meldung weg). Sagt der Nutzer im Chat nur „neu starten“, ohne Updates; sagt er „mit Updates“,
+  `empfohlene_updates: true`.
+  - Nicht vorgeschlagen: neue Monatsversion des Kerns (Jahr.Monat anders), Betriebssystem. Beide starten selbst neu, deshalb
+    zuletzt, nur eins davon, mit Backup. Nicht dabei: Supervisor, Firmware, NAS und Container (`art_von`).
+  - Fehler → kein Neustart; schon installierte Marketplace-Updates werden als Wunsch „Updates aus der Neustart-Zentrale“
+    eingetragen. Nach dem Start trägt `updates.abschliessen` das Ergebnis in `letzter["updates"]` ein.
+  - Suche: Supervisor über `homeassistant.update_entity` (je eine Entität von Kern und Apps lädt alle). Für den Marketplace
+    gibt es keinen Dienst (eigene Repositories sieht er nur alle 48 Stunden nach) – `_marketplace_suchen` nutzt dessen
+    Objekt (`runtime_data`, geprüft an 2026.12.4). Ändert Home Assistant das, steht nur ein Hinweis in der Karte.
+  - Installationen laufen in eigener Aufgabe (`_aufrufen`), damit Neuladen dieser Integration sie nicht abreißt.
+- Kein Neustart, den der Nutzer nicht ausgelöst hat, auch nicht nachts: Die Loop-Alarme hängen an Home Assistant.
 - `nach_start` erledigt alle Wünsche, egal wer neu gestartet hat. Verglichen wird mit `geladen` (beim Herunterfahren
   gemerkt), vorläufig nach 90 Sekunden, endgültig nach `NACHKONTROLLE_S`.
 - **Auffälliges an Claude** (Einstellung `claude_neustart`, Standard aus): `pebs_assistent.frage` mit gekürztem Log,

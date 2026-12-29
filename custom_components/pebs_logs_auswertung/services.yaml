@@ -79,6 +79,8 @@ neustart:
             - arbeite
             - fertig
             - ausfuehren
+            - suchen
+            - abbrechen
     chat:
       example: Fahrtenbuch erweitern
       selector:
@@ -95,5 +97,14 @@ neustart:
           mode: box
           unit_of_measurement: min
     trotzdem:
+      selector:
+        boolean:
+    updates:
+      selector:
+        entity:
+          multiple: true
+          filter:
+            domain: update
+    empfohlene_updates:
       selector:
         boolean:

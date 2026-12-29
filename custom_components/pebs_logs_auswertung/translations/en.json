@@ -63,7 +63,9 @@
         "zurueckziehen": "Withdraw request",
         "arbeite": "Work in progress – do not restart",
         "fertig": "Done",
-        "ausfuehren": "Restart now"
+        "ausfuehren": "Restart now",
+        "suchen": "Look for updates",
+        "abbrechen": "Cancel the triggered restart"
       }
     }
   },
@@ -160,7 +162,15 @@
         },
         "trotzdem": {
           "name": "Anyway",
-          "description": "Restart even if a chat is still working. Updates and backups cannot be skipped."
+          "description": "Restart even if a chat is still working. Updates and backups are always waited for."
+        },
+        "updates": {
+          "name": "Updates",
+          "description": "Only for “Restart now”: install these update entities first."
+        },
+        "empfohlene_updates": {
+          "name": "Recommended updates",
+          "description": "Only for “Restart now”: look for updates first and install all suggested ones (without the big monthly release and the operating system)."
         }
       }
     }
