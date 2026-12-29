@@ -95,6 +95,10 @@ Durchsucht die Logs von Home Assistant nach Angriffsversuchen, Bremsen, Blockade
   - Suche: Supervisor über `homeassistant.update_entity` (je eine Entität von Kern und Apps lädt alle). Für den Marketplace
     gibt es keinen Dienst (eigene Repositories sieht er nur alle 48 Stunden nach) – `_marketplace_suchen` nutzt dessen
     Objekt (`runtime_data`, geprüft an 2026.12.4). Ändert Home Assistant das, steht nur ein Hinweis in der Karte.
+  - Offen (Stand 29.12.2026, 19:05): Im echten Home Assistant noch nicht gelaufen (dort seit 18:53 installiert, aktiv erst
+    nach dem nächsten Neustart). Danach `neustart` mit `aktion: suchen` prüfen: kein Hinweis in `updates.suche.hinweis`,
+    Dauer unter zwei Minuten. Geprüft ist der Ablauf bisher im HA-Kern 2026.2.3 mit Attrappen, das Installieren eines
+    Marketplace-Updates über `update.install` mit `version` auch im echten System.
   - Installationen laufen in eigener Aufgabe (`_aufrufen`), damit Neuladen dieser Integration sie nicht abreißt.
 - Kein Neustart, den der Nutzer nicht ausgelöst hat, auch nicht nachts: Die Loop-Alarme hängen an Home Assistant.
 - `nach_start` erledigt alle Wünsche, egal wer neu gestartet hat. Verglichen wird mit `geladen` (beim Herunterfahren
@@ -121,8 +125,8 @@ Durchsucht die Logs von Home Assistant nach Angriffsversuchen, Bremsen, Blockade
 - Speicher: `daten["stillstand"]` {liste, speicher je Tag [Anzahl, Summe, längstes]}, 30 Tage. Dienst `daten` → `stillstand`.
 - Probe außerhalb von Home Assistant (29.12.2026): volles Aufräumen über 5 Mio. Objekte dauerte 1,12 s, nach `gc.freeze()`
   0,0 s. Das zeigt nur, dass die Größenordnung möglich ist – kein Beleg für das echte System.
-- Offen (Stand 29.12.2026, 18:40): 1.5.0 ist installiert, misst aber erst nach dem nächsten Neustart. Auswerten nach einigen
-  Stunden: `neustart` mit `aktion: stand` (läuft 1.5.0?), dann `daten` → `stillstand` (Ursachen zählen, Marke `start`
+- Offen (Stand 29.12.2026, 19:05): 1.6.0 (mit der Messung aus 1.5.0) ist installiert, misst aber erst nach dem nächsten Neustart. Auswerten nach einigen
+  Stunden: `neustart` mit `aktion: stand` (war der Neustart schon?), dann `daten` → `stillstand` (Ursachen zählen, Marke `start`
   getrennt betrachten), Ergebnis hier und in der CLAUDE.md des peBs Assistenten (Abschnitt „Werte der Entitäten“) eintragen.
 - Bestätigt sich der Verdacht: Abhilfe wäre `gc.freeze()` nach dem Start (nimmt die dauerhaften Daten aus dem Aufräumen)
   bzw. weniger Daten im Speicher der Integrationen. Das ändert das Verhalten von ganz Home Assistant – nur mit Ja des Nutzers.
