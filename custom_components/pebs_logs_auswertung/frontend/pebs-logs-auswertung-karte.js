@@ -4,7 +4,7 @@
  * und Namen), Änderungen über die Dienste der Integration. Diagramme: eigenes SVG mit Tooltip und Tabellenansicht.
  * Optionen: tab (Start-Reiter: hinweise, sicherheit, tempo, neustarts, flut), titel.
  */
-const VERSION = "1.4.0";
+const VERSION = "1.5.0";
 const DOMAIN = "pebs_logs_auswertung";
 const HERKUNFT = "peBs Logs-Auswertung";
 const STATUS_SENSOR = "sensor.pebs_logs_status";
@@ -2915,6 +2915,7 @@ class PebsLogsAuswertungKarte extends HTMLElement {
       if (a === "n-auf") { const k = el.dataset.id; if (this._nAuf.has(k)) this._nAuf.delete(k); else this._nAuf.add(k); }
       if (a === "n-filter") { this._nNurLangsam = el.dataset.wert === "langsam"; this._nAnzahl = NEUSTARTS_SEITE; }
       if (a === "n-mehr") this._nAnzahl += NEUSTARTS_SEITE;
+      if (a === "n-stillstand") this._sAlle = !this._sAlle;
       this._render();
       return undefined;
     }
@@ -3259,14 +3260,41 @@ class PebsLogsAuswertungKarte extends HTMLElement {
 
   // ------------------------------------------------------------------ Reiter: Tempo
 
+  /* Stillstände (ab 1.5.0): Kacheln und Liste, die neuesten oben. */
+  _stillstand() {
+    const s = this._d.stillstand;
+    if (!s) return "";
+    const art = { speicher: ["Speicher aufräumen", "mdi:broom"], programm: ["Programm", "mdi:cog-outline"], unklar: ["unklar", "mdi:help-circle-outline"] };
+    const sp = s.speicher_heute || {};
+    const zeigen = s.liste.slice(0, this._sAlle ? 60 : 8);
+    const zeilen = zeigen.map((f) => {
+      const [name, icon] = art[f.ursache] || art.unklar;
+      return `<div class="n-punkt"><ha-icon icon="${icon}"></ha-icon><div><b>${esc(zeitpunkt(f.zeit))} Uhr · ${esc(sek(f.dauer))}</b> <span class="chip">${esc(f.ursache === "programm" && f.name ? f.name : name)}</span>${f.start ? ` <span class="chip">beim Start</span>` : ""}${f.stelle ? `<div class="n-text">${esc(f.stelle)}</div>` : ""}</div></div>`;
+    }).join("");
+    const arten = Object.entries(s.arten || {}).map(([k, v]) => `${(art[k] || art.unklar)[0]}: ${fmtZahl(v.anzahl, 0)}-mal, zusammen ${sek(v.summe)}`).join(" · ");
+    return `<h3>Stillstände</h3><div class="kacheln">
+      ${this._kachel("Heute", fmtZahl(s.heute, 0), `7 Tage: ${fmtZahl(s.woche, 0)}`, "mdi:pause-octagon-outline")}
+      ${this._kachel("Längster", s.laengster ? esc(sek(s.laengster)) : "–", "in 7 Tagen", "mdi:timer-alert-outline")}
+      ${this._kachel("Speicher aufgeräumt", `${fmtZahl(sp.anzahl || 0, 0)}<small>-mal heute</small>`, sp.anzahl ? `längstes Mal ${esc(sek(sp.laengste))}` : "", "mdi:broom")}
+    </div>${this._karte("Die letzten Stillstände", zeilen ? `${zeilen}${s.liste.length > 8 ? `<button class="aufklapp fuss-knopf grau" data-aktion="n-stillstand"${this._sAlle ? "" : " data-pebs-weiter"}><span>${this._sAlle ? "Weniger zeigen" : `Alle ${s.liste.length} zeigen`}</span><ha-icon icon="mdi:chevron-${this._sAlle ? "up" : "down"}"></ha-icon></button>` : ""}` : `<div class="leer klein">Noch kein Stillstand über eine Sekunde gemessen 👍</div>`, esc(arten) || "gemessen wird seit Version 1.5")}`;
+  }
+
   _tab_tempo() {
     const starts = this._d.starts || [];
     const letzter = starts[0];
     const f = this._farben;
     const balken = letzter ? this._karte(`Start am ${zeitpunkt(letzter.zeit)}`, `${this._balken((letzter.laengste || []).slice(0, 12).map(([name, s]) => ({ name, wert: s, farbe: s >= 20 ? STATUS.ernst : f[0], tip: `<div class="tk">${esc(name)}</div><div class="tz"><b>${esc(sek(s))}</b> beim Start</div>` })), { fmt: sek, nameBreite: 150 })}${this._tabelle(["Integration", "Sekunden"], (letzter.laengste || []).map(([n, s]) => [esc(n), fmtZahl(s, 1)]))}`, `die langsamsten von ${fmtZahl(letzter.anzahl, 0)} Integrationen · orange ab 20 Sekunden`) : `<div class="leer klein">Die Startzeiten werden beim nächsten Neustart von Home Assistant gemessen.</div>`;
     const verlauf = starts.length > 1 ? this._karte("Die letzten Starts", `${this._saeulen({ labels: starts.slice().reverse().map((s) => tagKurz(s.zeit)), reihen: [{ name: "Summe aller Integrationen", farbe: f[0], werte: starts.slice().reverse().map((s) => s.summe) }], fmt: (v) => `${fmtZahl(v, 0)} s`, hoehe: 180 })}${this._tabelle(["Start", "Summe", "langsamste"], starts.map((s) => [esc(zeitpunkt(s.zeit)), sek(s.summe), esc((s.laengste || [[]])[0][0] || "–")]))}`, "Summe der Einrichtungszeiten – viele laufen gleichzeitig, der Start selbst ist kürzer") : "";
-    return `${balken}${verlauf}
+    return `${this._stillstand()}${balken}${verlauf}
       ${this._bereichHinweise("tempo")}
+      ${this._hilfe("stillstand", "Erklärung: Stillstände von Home Assistant (neu in 1.5)", [
+        "<b>Was gemessen wird:</b> Zweimal in der Sekunde wird geprüft, ob Home Assistant noch reagiert. Bleibt es länger als eine Sekunde stehen, steht das hier mit Uhrzeit, Dauer und Ursache. So lange reagieren auch Schalter und Automationen nicht.",
+        "<b>Speicher aufräumen:</b> Home Assistant räumt seinen Arbeitsspeicher von Zeit zu Zeit auf und hält dabei alles an. Je mehr Daten die Integrationen im Speicher halten, desto länger dauert es.",
+        "<b>Programm:</b> Eine Integration hat zu lange am Stück gerechnet. Genannt werden die Integration und die Stelle, an der sie dabei gesehen wurde.",
+        "<b>Unklar:</b> Weder das eine noch das andere wurde gesehen, zum Beispiel wenn das ganze Gerät ausgelastet war.",
+        "<b>„beim Start“:</b> Während Home Assistant hochfährt, sind Stillstände normal.",
+        "<b>Aufbewahrt</b> werden 30 Tage, höchstens 300 Stillstände. Die Messung selbst kostet praktisch nichts.",
+      ])}
       ${this._hilfe("tempo", "Erklärung: Was bremst Home Assistant?", [
         "<b>Blockierende Aufrufe:</b> Home Assistant arbeitet alles in einer Schleife ab. Liest eine Integration darin eine Datei oder wartet auf das Netz, steht in dieser Zeit alles andere – Schalter reagieren verzögert, Automationen starten später. Home Assistant meldet das als „blocking call“ und nennt die Integration.",
         "<b>Langsame Abfragen:</b> Braucht eine Abfrage länger als ihr eigener Takt oder länger als 10 Sekunden, hängt meist das Gerät oder der Dienst dahinter.",

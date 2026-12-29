@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import copy
 import logging
 import time
@@ -24,7 +25,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.loader import async_get_loaded_integration
 from homeassistant.util import dt as dt_util
 
-from . import auswertung, hinweise, neustarts, quellen, zeilen, zentrale
+from . import auswertung, hinweise, neustarts, quellen, stillstand, zeilen, zentrale
 from .const import (
     ABRUF_ZEIT_LANG_S,
     CLAUDE_FRAGE,
@@ -107,6 +108,9 @@ class LogsAuswertung:
         self._ausloeser: str | None = None
         self._frisch_gestartet: float | None = None  # Home Assistant ist gerade neu gestartet (nicht nur neu geladen)
         self._neustarts_karte: list[dict[str, Any]] = []
+        self.waechter = stillstand.Waechter()  # ab 1.5.0
+        self._puls_ab: asyncio.TimerHandle | None = None
+        self._stand_neu = False
 
     # ------------------------------------------------------------ Grundlagen
 
@@ -173,6 +177,8 @@ class LogsAuswertung:
         self._abmelden.append(self.hass.bus.async_listen(EVENT_CALL_SERVICE, self._neustart_gewuenscht,
                                                          event_filter=self._ist_neustart))
         self._abmelden.append(self.hass.bus.async_listen(EVENT_HOMEASSISTANT_STOP, self._beendet))
+        self.waechter.an()
+        self._puls()
         self._neustarts_zeigen()
         if self.hass.is_running:
             self._abmelden.append(async_call_later(self.hass, 5, self._nach_start))
@@ -180,6 +186,11 @@ class LogsAuswertung:
             self._start_ab = self.hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STARTED, self._gestartet)
         self.status["zustand"] = "bereit"
         self._ergebnis_bilden()
+
+    @callback
+    def _puls(self) -> None:
+        self.waechter.puls(start=not self.hass.is_running)
+        self._puls_ab = self.hass.loop.call_later(stillstand.PULS_S, self._puls)
 
     @callback
     def _gestartet(self, _event: Event) -> None:
@@ -293,6 +304,9 @@ class LogsAuswertung:
             self._frisch_gestartet = None
             zentrale.nach_start(self.daten["zentrale"], frisch, time.time(), self._eintraege())
             self._abmelden.append(async_call_later(self.hass, NACHKONTROLLE_S, self._nachkontrolle))
+        elif (rest := zentrale.kontrolle_offen(self.daten["zentrale"], time.time(), NACHKONTROLLE_S)) is not None:
+            # ab 1.5.0: neu geladen, bevor die zweite Kontrolle lief (z. B. Einstellungen gespeichert)
+            self._abmelden.append(async_call_later(self.hass, rest, self._nachkontrolle))
         await self.async_auswerten("Start")
 
     async def async_stop(self) -> None:
@@ -302,6 +316,10 @@ class LogsAuswertung:
             except Exception:  # noqa: BLE001 – ein schon abgelaufener Zeitgeber ist kein Fehler
                 pass
         self._abmelden.clear()
+        self.waechter.aus()
+        if self._puls_ab is not None:
+            self._puls_ab.cancel()
+            self._puls_ab = None
         if self._start_ab is not None:
             self._start_ab()
             self._start_ab = None
@@ -439,6 +457,7 @@ class LogsAuswertung:
         eintraege = self.sammler.leeren()
         for e in eintraege:
             auswertung.aufnehmen(self.daten, e, self.umfeld, self.tz)
+        self._stand_neu = stillstand.buchen(self.daten, self.waechter, self.tz)
         return len(eintraege)
 
     @callback
@@ -446,7 +465,7 @@ class LogsAuswertung:
         neu = self._leeren()
         vorher = self.ergebnis.get("pruefsumme")
         self._ergebnis_bilden()
-        if neu:
+        if neu or self._stand_neu:
             self.speicher.async_delay_save(lambda: self.daten, SPEICHERN_S)
         if self.ergebnis.get("pruefsumme") != vorher:
             self.aenderung += 1
@@ -467,6 +486,7 @@ class LogsAuswertung:
             await self._journale()
             self._umfeld_bilden()
             auswertung.aufraeumen(self.daten, time.time(), self.tz, self.heute())
+            stillstand.aufraeumen(self.daten, time.time(), self.tz)
         except Exception as err:  # noqa: BLE001 – die Auswertung darf Home Assistant nie stören
             _LOGGER.debug("Auswertung (%s) abgebrochen: %s", anlass, err)
             self.status["fehler"] = str(err)[:200]
@@ -605,6 +625,7 @@ class LogsAuswertung:
             "arten": arten, "bereiche": [{"id": k, "name": n, "icon": i, "offen": je_bereich.get(k, 0)}
                                          for k, (n, i) in BEREICHE.items()],
             "sicherheit": sicherheit, "starts": auswertung.starts(self.daten, self.tz), "flut": flut,
+            "stillstand": stillstand.zeigen(self.daten, jetzt, self.tz, self.namen),
             "neustarts": self._neustarts_karte, "zentrale": self._zentrale_zeigen(),
             "status": dict(self.status), "einstellungen": dict(self.opt),
         }
@@ -612,7 +633,8 @@ class LogsAuswertung:
         self.ergebnis["pruefsumme"] = hash((offen, tuple((h["id"], h["art"], h["anzahl"], h["antwort"]["status"])
                                                         for h in liste), zugriffe["woche"],
                                             flut["heute"]["warnungen"], flut["heute"]["fehler"],
-                                            tuple(h["art"] for h in self.ergebnis["zentrale"]["hindernisse"])))
+                                            tuple(h["art"] for h in self.ergebnis["zentrale"]["hindernisse"]),
+                                            self.ergebnis["stillstand"]["woche"]))
 
     def _zustand_hinweis(self, vorlage: dict[str, Any], art: str, zusatz: str) -> dict[str, Any]:
         name, _icon = BEREICHE[vorlage["bereich"]]

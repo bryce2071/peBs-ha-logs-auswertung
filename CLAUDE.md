@@ -14,6 +14,7 @@ Durchsucht die Logs von Home Assistant nach Angriffsversuchen, Bremsen, Blockade
 | Zustände der Hinweise (wie „Zu tun“ im peBs Assistenten), Verbund-Kennung | `hinweise.py` |
 | Neustarts: Liste, Dauer, Analyse langsamer Neustarts | `neustarts.py` |
 | Neustart-Zentrale: Wünsche, Hindernisse, Prüfung danach, wann Claude gefragt wird | `zentrale.py` |
+| Stillstände messen (Puls, Speicherbereinigung, Programmstelle), Reiter „Tempo“ | `stillstand.py` |
 | Mitschreiben am Haupt-Logger (Warnung und höher), Einträge aus Protokoll und Journal | `sammler.py` |
 | Journale und App-Liste über den Supervisor holen | `quellen.py` |
 | Ablauf, Speichern, Ergebnis für Karte und Sensoren, Abhaken, Meldung an die Zentrale | `koordinator.py` |
@@ -87,13 +88,23 @@ Durchsucht die Logs von Home Assistant nach Angriffsversuchen, Bremsen, Blockade
   Neustart (Schlüssel `neustart:<fertig>`, in Python `wg_schluessel`, in der Karte `PebsWeitergeben`).
 - **„Umsetzen lassen“** an offenen Hinweisen und auffälligen Neustarts (`_umsetzen`, wie in peBs Update-Überwachung):
   öffnet `claude.ai/new?q=…` mit dem Auftrag; Claude holt die Einzelheiten mit `daten`. Keine Logzeilen in den Link.
-- Beim Nutzer seit 29.12.2026 eingeschaltet. **Noch zu beheben** (mit der nächsten Änderung, ohne eigenen Neustart):
-  Wer in den ersten zehn Minuten nach dem Start die Einstellungen speichert, lädt die Integration neu, und
-  `_nachkontrolle` fällt aus (`async_stop` bricht den Zeitgeber ab, `_nach_start` plant ihn nur bei `_frisch_gestartet`) –
-  `letzter.endgueltig` bleibt dann falsch. Lösung: beim Start nachplanen, wenn `letzter` noch nicht endgültig und jung ist.
-  Geprüft am 29.12.2026 (Neustart 18:06, vom Nutzer über die Karte): Wunsch erledigt, zweite Kontrolle nach gut zehn
-  Minuten endgültig, nichts fehlte, zu Recht keine Frage. Eine echte Frage an Claude kam bisher noch nicht vor.
+- Beim Nutzer seit 29.12.2026 eingeschaltet. Wird die Integration vor der zweiten Kontrolle neu geladen (Einstellungen
+  gespeichert), holt `zentrale.kontrolle_offen` sie seit 1.5.0 nach. Geprüft am 29.12.2026 (Neustart 18:06, vom Nutzer
+  über die Karte): Wunsch erledigt, zweite Kontrolle endgültig, nichts fehlte. Eine echte Frage an Claude kam noch nicht vor.
 - Orange Zahl am Reiter „Neustarts“ = `sensor.pebs_logs_neustart_wuensche`; im Menü zählt sie über „peBs Menü-Zahlen“.
+
+## Stillstände messen (ab 1.5.0)
+
+- Anlass (29.12.2026): „Updating state … took“ traf auch triviale Sensoren (evcc, SolarNet), fast immer 2,8–3,0 Sekunden,
+  einmal 6,6. Das Log nennt nur, wer gerade an der Reihe war, nicht die Ursache. Verdacht: Pythons Speicherbereinigung
+  (volle Runde über alle Objekte, hält alles an) – belegen soll es diese Messung.
+- `Waechter`: Puls in der Schleife alle `PULS_S` (`loop.call_later`, Verspätung ab `AB_S` = Stillstand), `gc.callbacks`
+  (Dauer jedes Aufräumens ab `SPEICHER_AB_S`), eigener Thread für die Programmstelle (`ort`: nur Datei und Funktion).
+  Ursache „speicher“, wenn mindestens `SPEICHER_ANTEIL` des Stillstands auf das Aufräumen fällt, sonst „programm“ (Probe)
+  oder „unklar“. Die Rückrufe messen nur; gebucht wird einmal je Minute (`stillstand.buchen` in `_leeren`).
+- Speicher: `daten["stillstand"]` {liste, speicher je Tag [Anzahl, Summe, längstes]}, 30 Tage. Dienst `daten` → `stillstand`.
+- Bestätigt sich der Verdacht: Abhilfe wäre `gc.freeze()` nach dem Start (nimmt die dauerhaften Daten aus dem Aufräumen)
+  bzw. weniger Daten im Speicher der Integrationen. Das ändert das Verhalten von ganz Home Assistant – nur mit Ja des Nutzers.
 
 ## Weitere zeigen: Ansicht bleibt stehen (ab 1.1.1)
 

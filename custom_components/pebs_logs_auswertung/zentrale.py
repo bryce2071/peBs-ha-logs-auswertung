@@ -178,3 +178,11 @@ def frage_kontext(lauf: dict[str, Any] | None, punkte: list[str], erledigt: list
     if erledigt:
         z.append("Neu gestartet für: " + "; ".join(f"{w['chat']}: {', '.join(w['was'])}" for w in erledigt[:8]))
     return "\n".join(z)[:3500]
+
+
+def kontrolle_offen(z: dict[str, Any], jetzt: float, nach_s: float) -> float | None:
+    """Steht die zweite Kontrolle des letzten Neustarts noch aus? Sekunden bis dahin (ab 1.5.0), sonst None."""
+    letzter = z.get("letzter") or {}
+    if not letzter or letzter.get("endgueltig") or jetzt - letzter["geprueft"] > 3600:
+        return None
+    return max(30.0, letzter["geprueft"] + nach_s - jetzt)

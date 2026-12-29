@@ -47,6 +47,11 @@ genau dieser Zeit untersucht: worauf gewartet wurde, welche Integration länger 
 und was beim Herunterfahren hing. Mit Supervisor werden ältere Neustarts beim ersten Mal aus dessen Journal
 nachgelesen. Gespeichert bleiben die letzten 300.
 
+## Stillstände
+
+Der Reiter „Tempo“ zeigt, wann ganz Home Assistant länger als eine Sekunde stand, wie lange und warum: Aufräumen des
+Arbeitsspeichers, eine Integration, die zu lange rechnete (mit Stelle), oder unklar.
+
 ## Neustart-Zentrale
 
 Arbeiten mehrere Claude-Chats gleichzeitig, startet keiner selbst neu: Jeder trägt mit dem Dienst `neustart` seinen

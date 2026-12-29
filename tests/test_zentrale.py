@@ -67,3 +67,12 @@ def test_kontext_passt_in_die_frage():
             "analyse": {"kurz": "k", "punkte": [{"titel": "t", "text": "x" * 900, "sicher": True}] * 6, "log": []}}
     text = zentrale.frage_kontext(lauf, ["Langsamer als sonst: k"], [{"chat": "A", "was": ["b"]}])
     assert len(text) <= 3500 and "belegt" in text
+
+
+def test_zweite_kontrolle_nach_dem_neuladen():
+    assert zentrale.kontrolle_offen({"letzter": {}}, 1000, 600) is None
+    offen = {"letzter": {"geprueft": 1000, "endgueltig": False}}
+    assert zentrale.kontrolle_offen(offen, 1100, 600) == 500
+    assert zentrale.kontrolle_offen(offen, 1700, 600) == 30
+    assert zentrale.kontrolle_offen(offen, 9000, 600) is None
+    assert zentrale.kontrolle_offen({"letzter": {"geprueft": 1000, "endgueltig": True}}, 1100, 600) is None
