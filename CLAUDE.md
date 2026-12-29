@@ -87,6 +87,11 @@ Durchsucht die Logs von Home Assistant nach Angriffsversuchen, Bremsen, Blockade
   Neustart (Schlüssel `neustart:<fertig>`, in Python `wg_schluessel`, in der Karte `PebsWeitergeben`).
 - **„Umsetzen lassen“** an offenen Hinweisen und auffälligen Neustarts (`_umsetzen`, wie in peBs Update-Überwachung):
   öffnet `claude.ai/new?q=…` mit dem Auftrag; Claude holt die Einzelheiten mit `daten`. Keine Logzeilen in den Link.
+- Beim Nutzer seit 29.12.2026 eingeschaltet. **Noch zu beheben** (mit der nächsten Änderung, ohne eigenen Neustart):
+  Wer in den ersten zehn Minuten nach dem Start die Einstellungen speichert, lädt die Integration neu, und
+  `_nachkontrolle` fällt aus (`async_stop` bricht den Zeitgeber ab, `_nach_start` plant ihn nur bei `_frisch_gestartet`) –
+  `letzter.endgueltig` bleibt dann falsch. Lösung: beim Start nachplanen, wenn `letzter` noch nicht endgültig und jung ist.
+  Der Weg „nach zehn Minuten Frage an Claude“ ist im echten Betrieb noch nicht durchgelaufen: beim nächsten Neustart prüfen.
 - Orange Zahl am Reiter „Neustarts“ = `sensor.pebs_logs_neustart_wuensche`; im Menü zählt sie über „peBs Menü-Zahlen“.
 
 ## Weitere zeigen: Ansicht bleibt stehen (ab 1.1.1)
