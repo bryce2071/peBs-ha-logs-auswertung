@@ -103,6 +103,11 @@ Durchsucht die Logs von Home Assistant nach Angriffsversuchen, Bremsen, Blockade
   Ursache „speicher“, wenn mindestens `SPEICHER_ANTEIL` des Stillstands auf das Aufräumen fällt, sonst „programm“ (Probe)
   oder „unklar“. Die Rückrufe messen nur; gebucht wird einmal je Minute (`stillstand.buchen` in `_leeren`).
 - Speicher: `daten["stillstand"]` {liste, speicher je Tag [Anzahl, Summe, längstes]}, 30 Tage. Dienst `daten` → `stillstand`.
+- Probe außerhalb von Home Assistant (29.12.2026): volles Aufräumen über 5 Mio. Objekte dauerte 1,12 s, nach `gc.freeze()`
+  0,0 s. Das zeigt nur, dass die Größenordnung möglich ist – kein Beleg für das echte System.
+- Offen (Stand 29.12.2026, 18:40): 1.5.0 ist installiert, misst aber erst nach dem nächsten Neustart. Auswerten nach einigen
+  Stunden: `neustart` mit `aktion: stand` (läuft 1.5.0?), dann `daten` → `stillstand` (Ursachen zählen, Marke `start`
+  getrennt betrachten), Ergebnis hier und in der CLAUDE.md des peBs Assistenten (Abschnitt „Werte der Entitäten“) eintragen.
 - Bestätigt sich der Verdacht: Abhilfe wäre `gc.freeze()` nach dem Start (nimmt die dauerhaften Daten aus dem Aufräumen)
   bzw. weniger Daten im Speicher der Integrationen. Das ändert das Verhalten von ganz Home Assistant – nur mit Ja des Nutzers.
 
