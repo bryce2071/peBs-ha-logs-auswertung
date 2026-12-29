@@ -140,9 +140,9 @@ Durchsucht die Logs von Home Assistant nach Angriffsversuchen, Bremsen, Blockade
   aber nur noch über Neues – wächst das stark, dauert es wieder länger.
 - Stand der Messung am 29.12.2026, 19:36 (rund 30 Minuten Betrieb, davon viel Start): Programm 66-mal, zusammen 237 s,
   Speicher 6-mal, zusammen 17 s. **Der größere Teil kommt also von Integrationen**, vor allem peBs Assistent
-  `zahlung_status` (1.103.2 und 1.104.1). Offen: peBs Kontoauszüge, Suche in den Buchungen (`_passt`, je 5–6 s am Stück –
-  bildet den Suchtext aller Buchungen bei jeder Suche neu).
-- Offen: nach dem nächsten Neustart prüfen, ob die Stillstände des Assistenten weg sind, und nach einigen Stunden `daten` →
+  `zahlung_status` (1.103.2 und 1.104.1) und peBs Kontoauszüge, Suche in den Buchungen (`_passt`, je 5–6 s am Stück;
+  behoben in Kontoauszüge 1.52.3).
+- Offen: nach dem nächsten Neustart prüfen, ob die Stillstände des Assistenten und der Kontoauszüge weg sind, und nach einigen Stunden `daten` →
   `stillstand` (mit `entlastet`: `vorher` gegen `laengste`) auswerten.
 
 ## Weitere zeigen: Ansicht bleibt stehen (ab 1.1.1)
