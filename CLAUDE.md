@@ -162,6 +162,9 @@ Durchsucht die Logs von Home Assistant nach Angriffsversuchen, Bremsen, Blockade
 - Nachgemessen am 30.12.2026, 10:48 (Lauf 02:53–10:48, fast acht Stunden): **Entlasten hält** – 137 gründliche Runden, längste 0,77 s
   (vorher 2,99 s). Von 03:10 bis 10:48 nur 15 Stillstände, längster 2,8 s, 14 davon durch Functions Board (`prints.py`, `uses.py`;
   fremde Integration), keiner durch peBs-Integrationen.
+- Functions Board am 30.12.2026, 11:14 auf Wunsch des Nutzers komplett deinstalliert (Eintrag, eigene Daten, Marketplace-Dateien);
+  im Speicher ganz weg erst nach dem nächsten Neustart (eingetragen). Nicht wieder einbauen; danach lässt sich prüfen, ob
+  `prints.py` und `uses.py` in der Messung fehlen.
 - Nachgemessen am 30.12.2026, 11:10 mit Assistent 1.110.1: Abgleich um 11:08 allein angestoßen (Dienst `zahlung`, `pruefen`; 52
   Rechnungen) ohne Stillstand ab 1 s. Beim Start (10:54) noch einer mit 2,2 s in `_gueltige_nummer`, vorher 10 und mehr.
 
