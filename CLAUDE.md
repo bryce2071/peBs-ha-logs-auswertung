@@ -150,7 +150,11 @@ Durchsucht die Logs von Home Assistant nach Angriffsversuchen, Bremsen, Blockade
   das Entlasten wirkt; den Stand `entlastet` dieses Laufs hat der Neustart um 02:01 gelöscht. Übrig: peBs Kostenaufstellung
   `norm` (5-mal, 1.20.1 aktiv seit 02:05), `dhcp` (5-mal, bis 3,3 s, Home Assistant selbst), pyscript (3-mal, je rund 2 s).
 - `daten` → `stillstand.liste` liefert nur die neuesten 60; für lange Läufe vor dem nächsten Neustart auswerten.
-- Offen: `entlastet` (`vorher` gegen `laengste`) nach einigen Stunden ohne Neustart ablesen.
+- Nachgemessen am 30.12.2026, 02:31 (Lauf seit 02:05): **Entlasten wirkt** – längstes gründliches Aufräumen vorher 3,12 s, seit 02:16
+  bei sieben Runden höchstens 0,27 s. pyscript (alle 15 Minuten rund 2 s) war der Fahrzeugplan des Nutzers, in einem anderen
+  Chat um 02:06 behoben; um 02:15 und 02:30 kein Stillstand mehr. Seit 02:17 nur noch peBs News (`logik.py`, `koennte`: 1,05 und
+  2,92 s um 02:29), noch nicht untersucht.
+- Offen: `entlastet` (`laengste`) nach einigen Stunden ohne Neustart noch einmal ablesen – wächst es wieder?
 
 ## Mehrere Hinweise auf einmal abhaken (ab 1.8.0)
 
