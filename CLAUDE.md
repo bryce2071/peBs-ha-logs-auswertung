@@ -158,8 +158,12 @@ Durchsucht die Logs von Home Assistant nach Angriffsversuchen, Bremsen, Blockade
 - Stand 30.12.2026, 03:09 (Lauf seit 02:53): entlastet um 03:04 (vorher 2,99 s, danach höchstens 0,4 s in fünf Minuten). Auffällig
   bleibt der Zahlungsabgleich im peBs Assistenten (`_aehnlich`, `frei`, `zahlung_finden`): kurz nach dem Start mehrere Stillstände
   von 1–2 s hintereinander (02:08 und 03:06–03:07) – ein einzelner Schritt zwischen zwei Pausen dauert noch zu lange. Behoben in
-  Assistent 1.110.1 (Suche im Hintergrund), am 30.12.2026 installiert, nach dem nächsten Neustart nachmessen.
-- Offen: `entlastet` (`laengste`) nach einigen Stunden ohne Neustart noch einmal ablesen – wächst es wieder?
+  Assistent 1.110.1 (Suche im Hintergrund), aktiv seit dem Neustart 10:48.
+- Nachgemessen am 30.12.2026, 10:48 (Lauf 02:53–10:48, fast acht Stunden): **Entlasten hält** – 137 gründliche Runden, längste 0,77 s
+  (vorher 2,99 s). Von 03:10 bis 10:48 nur 15 Stillstände, längster 2,8 s, 14 davon durch Functions Board (`prints.py`, `uses.py`;
+  fremde Integration), keiner durch peBs-Integrationen.
+- Nachgemessen am 30.12.2026, 11:10 mit Assistent 1.110.1: Abgleich um 11:08 allein angestoßen (Dienst `zahlung`, `pruefen`; 52
+  Rechnungen) ohne Stillstand ab 1 s. Beim Start (10:54) noch einer mit 2,2 s in `_gueltige_nummer`, vorher 10 und mehr.
 
 ## Mehrere Hinweise auf einmal abhaken (ab 1.8.0)
 
