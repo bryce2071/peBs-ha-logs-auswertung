@@ -99,7 +99,8 @@ Durchsucht die Logs von Home Assistant nach Angriffsversuchen, Bremsen, Blockade
   - Suche im echten System geprüft am 29.12.2026, 19:13 (Neustart 19:07): alles gelesen, kein Hinweis, unter einer Minute.
     Zwei Minuten nach dem Start lief dieselbe Suche in die Zeitgrenze, weil der Abgleich des Assistenten Home Assistant 29
     Sekunden anhielt (behoben in Assistent 1.103.2). Über ha-mcp antwortet `suchen` erst nach dessen Wartezeit – danach
-    `stand` lesen. „Updates installieren und neu starten“ lief im echten System noch nicht (es war kein Update offen).
+    `stand` lesen. „Updates installieren und neu starten“ lief im echten System zuletzt am 30.12.2026 um 02:01: zwei
+    Marketplace-Updates installiert (`letzter.updates` = fertig), drei Wünsche aus anderen Chats miterledigt.
   - Installationen laufen in eigener Aufgabe (`_aufrufen`), damit Neuladen dieser Integration sie nicht abreißt.
 - Kein Neustart, den der Nutzer nicht ausgelöst hat, auch nicht nachts: Die Loop-Alarme hängen an Home Assistant.
 - `nach_start` erledigt alle Wünsche, egal wer neu gestartet hat. Verglichen wird mit `geladen` (beim Herunterfahren
@@ -143,8 +144,13 @@ Durchsucht die Logs von Home Assistant nach Angriffsversuchen, Bremsen, Blockade
   Speicher 6-mal, zusammen 17 s. **Der größere Teil kommt also von Integrationen**, vor allem peBs Assistent
   `zahlung_status` (1.103.2 und 1.104.1) und peBs Kontoauszüge, Suche in den Buchungen (`_passt`, je 5–6 s am Stück;
   behoben in Kontoauszüge 1.52.3).
-- Offen: nach dem nächsten Neustart prüfen, ob die Stillstände des Assistenten und der Kontoauszüge weg sind, und nach einigen Stunden `daten` →
-  `stillstand` (mit `entlastet`: `vorher` gegen `laengste`) auswerten.
+- Nachgemessen am 30.12.2026 (Lauf 00:58–02:01 mit 1.8.0, Assistent 1.109.1, Kontoauszüge 1.52.3): Assistent `zahlung_status` und
+  Kontoauszüge `_passt` kommen nicht mehr vor. Nach den ersten zehn Minuten in 52 Minuten 26 Stillstände, zusammen 48 s,
+  längster 4,1 s; davon keiner durch das Aufräumen des Speichers (davor noch einer mit 2,8 s um 01:03). Passt dazu, dass
+  das Entlasten wirkt; den Stand `entlastet` dieses Laufs hat der Neustart um 02:01 gelöscht. Übrig: peBs Kostenaufstellung
+  `norm` (5-mal, 1.20.1 aktiv seit 02:05), `dhcp` (5-mal, bis 3,3 s, Home Assistant selbst), pyscript (3-mal, je rund 2 s).
+- `daten` → `stillstand.liste` liefert nur die neuesten 60; für lange Läufe vor dem nächsten Neustart auswerten.
+- Offen: `entlastet` (`vorher` gegen `laengste`) nach einigen Stunden ohne Neustart ablesen.
 
 ## Mehrere Hinweise auf einmal abhaken (ab 1.8.0)
 
