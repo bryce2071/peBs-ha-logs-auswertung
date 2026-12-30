@@ -153,7 +153,12 @@ Durchsucht die Logs von Home Assistant nach Angriffsversuchen, Bremsen, Blockade
 - Nachgemessen am 30.12.2026, 02:31 (Lauf seit 02:05): **Entlasten wirkt** – längstes gründliches Aufräumen vorher 3,12 s, seit 02:16
   bei sieben Runden höchstens 0,27 s. pyscript (alle 15 Minuten rund 2 s) war der Fahrzeugplan des Nutzers, in einem anderen
   Chat um 02:06 behoben; um 02:15 und 02:30 kein Stillstand mehr. Seit 02:17 nur noch peBs News (`logik.py`, `koennte`: 1,05 und
-  2,92 s um 02:29) – behoben in News 1.9.2, am 30.12.2026 installiert, nach dem nächsten Neustart nachmessen.
+  2,92 s um 02:29) – behoben in News 1.9.2, aktiv seit dem Neustart 02:50; ein ganzer Suchlauf um 03:05 ohne Stillstand in
+  peBs News.
+- Stand 30.12.2026, 03:09 (Lauf seit 02:53): entlastet um 03:04 (vorher 2,99 s, danach höchstens 0,4 s in fünf Minuten). Auffällig
+  bleibt der Zahlungsabgleich im peBs Assistenten (`_aehnlich`, `frei`, `zahlung_finden`): kurz nach dem Start mehrere Stillstände
+  von 1–2 s hintereinander (02:08 und 03:06–03:07) – ein einzelner Schritt zwischen zwei Pausen dauert noch zu lange. Dem Nutzer
+  angeboten, noch nicht beauftragt.
 - Offen: `entlastet` (`laengste`) nach einigen Stunden ohne Neustart noch einmal ablesen – wächst es wieder?
 
 ## Mehrere Hinweise auf einmal abhaken (ab 1.8.0)
