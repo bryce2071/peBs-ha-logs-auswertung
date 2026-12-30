@@ -87,8 +87,10 @@ Durchsucht die Logs von Home Assistant nach Angriffsversuchen, Bremsen, Blockade
   noch Updates offen waren**):** `ausfuehren` legt einen Auftrag an (`daten["zentrale"]["auftrag"]`, Phasen in `updates.py`)
   und kehrt gleich zurück; `Ablauf._lauf` wartet (`WARTEN_MAX_S`), installiert nacheinander, wartet noch einmal, startet neu.
   Felder: `updates` (Entitäten), `empfohlene_updates` (sucht vorher selbst). Aktionen `suchen`, `abbrechen` (bei einem
-  beendeten Auftrag: Meldung weg). Sagt der Nutzer im Chat nur „neu starten“, ohne Updates; sagt er „mit Updates“,
-  `empfohlene_updates: true`.
+  beendeten Auftrag: Meldung weg). Sagt der Nutzer im Chat „neu starten“, kommen seit 30.12.2026 die offenen
+  Marketplace-Updates immer mit (sein Wunsch, für alle Chats): erst `suchen`, dann `ausfuehren` mit `updates` = alle
+  Einträge mit `art` „marketplace“. Kern und Apps nur, wenn er „mit Updates“ sagt (`empfohlene_updates: true`). Vorher
+  `stand` lesen: Hat ein anderer Chat gerade erst neu gestartet und ist kein Wunsch mehr offen, nicht noch einmal.
   - Nicht vorgeschlagen: neue Monatsversion des Kerns (Jahr.Monat anders), Betriebssystem. Beide starten selbst neu, deshalb
     zuletzt, nur eins davon, mit Backup. Nicht dabei: Supervisor, Firmware, NAS und Container (`art_von`).
   - Fehler → kein Neustart; schon installierte Marketplace-Updates werden als Wunsch „Updates aus der Neustart-Zentrale“
@@ -162,9 +164,8 @@ Durchsucht die Logs von Home Assistant nach Angriffsversuchen, Bremsen, Blockade
 - Nachgemessen am 30.12.2026, 10:48 (Lauf 02:53–10:48, fast acht Stunden): **Entlasten hält** – 137 gründliche Runden, längste 0,77 s
   (vorher 2,99 s). Von 03:10 bis 10:48 nur 15 Stillstände, längster 2,8 s, 14 davon durch Functions Board (`prints.py`, `uses.py`;
   fremde Integration), keiner durch peBs-Integrationen.
-- Functions Board am 30.12.2026, 11:14 auf Wunsch des Nutzers komplett deinstalliert (Eintrag, eigene Daten, Marketplace-Dateien);
-  im Speicher ganz weg erst nach dem nächsten Neustart (eingetragen). Nicht wieder einbauen; danach lässt sich prüfen, ob
-  `prints.py` und `uses.py` in der Messung fehlen.
+- Functions Board am 30.12.2026, 11:14 auf Wunsch des Nutzers komplett deinstalliert (Eintrag, eigene Daten, Marketplace-Dateien),
+  seit dem Neustart 11:31 ganz weg; in den ersten acht Minuten danach kein Stillstand mehr mit `prints.py` oder `uses.py`.
 - Nachgemessen am 30.12.2026, 11:10 mit Assistent 1.110.1: Abgleich um 11:08 allein angestoßen (Dienst `zahlung`, `pruefen`; 52
   Rechnungen) ohne Stillstand ab 1 s. Beim Start (10:54) noch einer mit 2,2 s in `_gueltige_nummer`, vorher 10 und mehr.
 
