@@ -164,7 +164,11 @@ Durchsucht die Logs von Home Assistant nach Angriffsversuchen, Bremsen, Blockade
   Antwort {ok, anzahl, text, geaendert [{id, status, spaeter, vorher}], fehlen}.
 - Für Claude im Chat: mehrere Hinweise mit einem Aufruf von `hinweise_antwort` abhaken statt einzeln.
 - Erklärt zugeklappt auf dem Reiter („Erklärung: Mehrere Hinweise auf einmal abhaken“). In der Karte geprüft mit
-  Attrappen im Browser ohne Fenster (412 px), im echten System nach dem nächsten Neustart ansehen.
+  Attrappen im Browser ohne Fenster (412 px).
+- Stand 30.12.2026, 01:55: 1.8.0 läuft seit dem Neustart um 00:58 (über die Neustart-Zentrale, Wunsch erledigt, nichts
+  fehlte). Der Dienst ist im echten System da und antwortet (Probe mit einer Kennung, die es nicht gibt: nichts
+  geändert, `fehlen` gefüllt). Echte Hinweise wurden dabei nicht abgehakt – das Abhaken in der Karte hat der Nutzer
+  noch nicht zurückgemeldet. Klein und offen: Der Text bei „nichts geändert“ plus fehlenden Kennungen liest sich holprig.
 
 ## Weitere zeigen: Ansicht bleibt stehen (ab 1.1.1)
 
