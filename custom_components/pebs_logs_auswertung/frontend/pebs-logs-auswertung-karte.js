@@ -4,7 +4,7 @@
  * und Namen), Änderungen über die Dienste der Integration. Diagramme: eigenes SVG mit Tooltip und Tabellenansicht.
  * Optionen: tab (Start-Reiter: hinweise, sicherheit, tempo, neustarts, flut), titel.
  */
-const VERSION = "1.9.1";
+const VERSION = "1.10.0";
 const DOMAIN = "pebs_logs_auswertung";
 const HERKUNFT = "peBs Logs-Auswertung";
 const STATUS_SENSOR = "sensor.pebs_logs_status";
@@ -3104,6 +3104,40 @@ class PebsLogsAuswertungKarte extends HTMLElement {
   }
 
   /* Zugeklappte Erklärung; ob offen oder zu, bleibt beim Neuzeichnen erhalten. Leere Punkte (false, "") fallen weg. */
+  /* Kleines Fragezeichen am Abschnitt (ab 1.10.0, Wunsch des Nutzers vom 31.12.2026, gleich in allen peBs-Karten mit
+     Abschnitts-Erklärungen): Die Erklärung eines einzelnen Abschnitts steht nicht oben hinter dem großen Fragezeichen,
+     sondern hinter einem kleinen grünen Fragezeichen rechts in der Überschrift des Abschnitts. Liefert { knopf, text }:
+     knopf gehört in die Überschrift, text direkt darunter. Tippen öffnet und schließt ohne Neuzeichnen; was offen ist,
+     bleibt beim Neuzeichnen offen (_hkOffen). */
+  _hilfeK(key, titel, punkte, nachsatz = "") {
+    const liste = (punkte || []).filter(Boolean);
+    if (!liste.length && !nachsatz) return { knopf: "", text: "" };
+    if (!this._hkOffen) {
+      this._hkOffen = new Set();
+      (this.shadowRoot || this).addEventListener("click", (ev) => {
+        const b = ev.target && ev.target.closest ? ev.target.closest("[data-hk]") : null;
+        if (!b) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        const k = b.dataset.hk, auf = !this._hkOffen.has(k), wurzel = this.shadowRoot || this;
+        if (auf) this._hkOffen.add(k); else this._hkOffen.delete(k);
+        wurzel.querySelectorAll(".hk-knopf").forEach((x) => {
+          if (x.dataset.hk !== k) return;
+          x.classList.toggle("an", auf);
+          x.setAttribute("aria-expanded", String(auf));
+          const i = x.querySelector("ha-icon");
+          if (i) i.setAttribute("icon", auf ? "mdi:help-circle" : "mdi:help-circle-outline");
+        });
+        wurzel.querySelectorAll(".hk-text").forEach((x) => { if (x.dataset.hkText === k) x.hidden = !auf; });
+      }, true);
+    }
+    const auf = this._hkOffen.has(String(key));
+    const k = String(key).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+    const knopf = `<button type="button" class="hk-knopf${auf ? " an" : ""}" data-hk="${k}" aria-expanded="${auf}" aria-label="Erklärung: ${titel}" title="Erklärung: ${titel}"><ha-icon icon="${auf ? "mdi:help-circle" : "mdi:help-circle-outline"}"></ha-icon></button>`;
+    const text = `<div class="hk-text" data-hk-text="${k}"${auf ? "" : " hidden"}><div class="hk-inhalt"><ul>${liste.map((p) => `<li>${p}</li>`).join("")}</ul>${nachsatz ? `<p>${nachsatz}</p>` : ""}</div><button type="button" class="hk-zu" data-hk="${k}"><ha-icon icon="mdi:chevron-up"></ha-icon>Zuklappen</button></div>`;
+    return { knopf, text };
+  }
+
   _hilfe(key, titel, punkte, nachsatz = "") {
     if (!this._hilfeOffen) {
       this._hilfeOffen = new Set();
@@ -3125,6 +3159,7 @@ class PebsLogsAuswertungKarte extends HTMLElement {
 
   _hilfeAllgemein() {
     return this._hilfe("allgemein", "Wichtig zu wissen", [
+      "<b>Kleines Fragezeichen am Abschnitt (neu in 1.10):</b> Die Erklärung zu einem einzelnen Abschnitt steht jetzt direkt dort – hinter dem kleinen grünen <b>Fragezeichen</b> rechts in seiner Überschrift (bei der „Neustart-Zentrale“ und bei „Stillstände“). Tippen öffnet sie grün umrandet direkt darunter, ein zweiter Tipp oder „Zuklappen“ schließt sie. Das große Fragezeichen über der Karte erklärt weiter die Karte als Ganzes.",
       "<b>Fragezeichen und Zahnrad (neu in 1.9):</b> Alle Erklärungen stehen jetzt hinter dem <b>Fragezeichen</b> rechts über der Karte – immer nur die zu dem, was gerade offen ist, und darunter „Allgemein“. Das <b>Zahnrad</b> daneben öffnet die Einstellungen; bei dieser Karte sind das die Schalter „Im Menü mitzählen“. Nur die beiden Zeichen öffnen. Der Bereich geht direkt darunter auf (Erklärungen grün, Einstellungen blau umrandet) und lässt sich oben und unten über die Zeile mit dem Pfeil schließen.",
       "<b>Auf- und Zuklappen (neu in 1.9):</b> Jede aufklappbare Zeile zeigt rechts einen Doppelpfeil und reagiert auf ganzer Breite. Ist sie offen, steht an ihrem Ende die Zeile „Zuklappen“; ein Tipp auf die offene Überschrift schließt sie ebenfalls. Neu in 1.9.1: Aufklappbare Zeilen sind hinterlegt (zugeklappt grau, offen hellgrün bzw. in den Einstellungen hellblau) und schmaler, in den Einstellungen gibt es keine Trennlinien und Leerräume mehr vor den Überschriften, und die Versionsnummer steht rechts in der Kopfzeile neben dem Pfeil.",
       "<b>Claude antworten:</b> Hast du Claude über „Claude fragen“ zu einem Eintrag gefragt, steht unter der letzten Antwort <b>Antworten</b>. Das Feld öffnet sich genau dort; deine Antwort geht als weitere Frage zum selben Eintrag, und Claude sieht dazu seine Antwort davor.",
@@ -3674,7 +3709,17 @@ class PebsLogsAuswertungKarte extends HTMLElement {
       return `<div class="n-punkt"><ha-icon icon="${icon}"></ha-icon><div><b>${esc(zeitpunkt(f.zeit))} Uhr · ${esc(sek(f.dauer))}</b> <span class="chip">${esc(f.ursache === "programm" && f.name ? f.name : name)}</span>${f.start ? ` <span class="chip">beim Start</span>` : ""}${f.stelle ? `<div class="n-text">${esc(f.stelle)}</div>` : ""}</div></div>`;
     }).join("");
     const arten = Object.entries(s.arten || {}).map(([k, v]) => `${(art[k] || art.unklar)[0]}: ${fmtZahl(v.anzahl, 0)}-mal, zusammen ${sek(v.summe)}`).join(" · ");
-    return `<h3>Stillstände</h3><div class="kacheln">
+    const hk = this._hilfeK("stillstand", "Stillstände von Home Assistant", [
+        "<b>Was gemessen wird:</b> Zweimal in der Sekunde wird geprüft, ob Home Assistant noch reagiert. Bleibt es länger als eine Sekunde stehen, steht das hier mit Uhrzeit, Dauer und Ursache. So lange reagieren auch Schalter und Automationen nicht.",
+        "<b>Speicher aufräumen:</b> Home Assistant räumt seinen Arbeitsspeicher von Zeit zu Zeit auf und hält dabei alles an. Je mehr Daten die Integrationen im Speicher halten, desto länger dauert es.",
+        "<b>Speicher entlastet (neu in 1.7):</b> Frühestens zehn Minuten nach dem Start, gleich nach dem nächsten gründlichen Aufräumen, werden alle dauerhaft gebrauchten Daten vom Aufräumen ausgenommen. Danach geht es viel schneller. Die Kachel zeigt, wie lange das Aufräumen davor und seitdem gedauert hat. Es gilt bis zum nächsten Neustart, danach beginnt es von vorn.",
+        "<b>Ausschalten:</b> Einstellungen → Geräte & Dienste → peBs Logs-Auswertung → Konfigurieren → „Aufräumen des Arbeitsspeichers entlasten“. Das wirkt sofort. Die Entlastung gilt für ganz Home Assistant und kann etwas mehr Arbeitsspeicher kosten.",
+        "<b>Programm:</b> Eine Integration hat zu lange am Stück gerechnet. Genannt werden die Integration und die Stelle, an der sie dabei gesehen wurde.",
+        "<b>Unklar:</b> Weder das eine noch das andere wurde gesehen, zum Beispiel wenn das ganze Gerät ausgelastet war.",
+        "<b>„beim Start“:</b> Während Home Assistant hochfährt, sind Stillstände normal.",
+        "<b>Aufbewahrt</b> werden 30 Tage, höchstens 300 Stillstände. Die Messung selbst kostet praktisch nichts.",
+      ]);
+    return `<h3 class="hk-kopf">Stillstände${hk.knopf}</h3>${hk.text}<div class="kacheln">
       ${this._kachel("Heute", fmtZahl(s.heute, 0), `7 Tage: ${fmtZahl(s.woche, 0)}`, "mdi:pause-octagon-outline")}
       ${this._kachel("Längster", s.laengster ? esc(sek(s.laengster)) : "–", "in 7 Tagen", "mdi:timer-alert-outline")}
       ${this._kachel("Speicher aufgeräumt", `${fmtZahl(sp.anzahl || 0, 0)}<small>-mal heute</small>`, sp.anzahl ? `längstes Mal ${esc(sek(sp.laengste))}` : "", "mdi:broom")}
@@ -3690,16 +3735,6 @@ class PebsLogsAuswertungKarte extends HTMLElement {
     const verlauf = starts.length > 1 ? this._karte("Die letzten Starts", `${this._saeulen({ labels: starts.slice().reverse().map((s) => tagKurz(s.zeit)), reihen: [{ name: "Summe aller Integrationen", farbe: f[0], werte: starts.slice().reverse().map((s) => s.summe) }], fmt: (v) => `${fmtZahl(v, 0)} s`, hoehe: 180 })}${this._tabelle(["Start", "Summe", "langsamste"], starts.map((s) => [esc(zeitpunkt(s.zeit)), sek(s.summe), esc((s.laengste || [[]])[0][0] || "–")]))}`, "Summe der Einrichtungszeiten – viele laufen gleichzeitig, der Start selbst ist kürzer") : "";
     return `${this._stillstand()}${balken}${verlauf}
       ${this._bereichHinweise("tempo")}
-      ${this._hilfe("stillstand", "Erklärung: Stillstände von Home Assistant (neu in 1.5)", [
-        "<b>Was gemessen wird:</b> Zweimal in der Sekunde wird geprüft, ob Home Assistant noch reagiert. Bleibt es länger als eine Sekunde stehen, steht das hier mit Uhrzeit, Dauer und Ursache. So lange reagieren auch Schalter und Automationen nicht.",
-        "<b>Speicher aufräumen:</b> Home Assistant räumt seinen Arbeitsspeicher von Zeit zu Zeit auf und hält dabei alles an. Je mehr Daten die Integrationen im Speicher halten, desto länger dauert es.",
-        "<b>Speicher entlastet (neu in 1.7):</b> Frühestens zehn Minuten nach dem Start, gleich nach dem nächsten gründlichen Aufräumen, werden alle dauerhaft gebrauchten Daten vom Aufräumen ausgenommen. Danach geht es viel schneller. Die Kachel zeigt, wie lange das Aufräumen davor und seitdem gedauert hat. Es gilt bis zum nächsten Neustart, danach beginnt es von vorn.",
-        "<b>Ausschalten:</b> Einstellungen → Geräte & Dienste → peBs Logs-Auswertung → Konfigurieren → „Aufräumen des Arbeitsspeichers entlasten“. Das wirkt sofort. Die Entlastung gilt für ganz Home Assistant und kann etwas mehr Arbeitsspeicher kosten.",
-        "<b>Programm:</b> Eine Integration hat zu lange am Stück gerechnet. Genannt werden die Integration und die Stelle, an der sie dabei gesehen wurde.",
-        "<b>Unklar:</b> Weder das eine noch das andere wurde gesehen, zum Beispiel wenn das ganze Gerät ausgelastet war.",
-        "<b>„beim Start“:</b> Während Home Assistant hochfährt, sind Stillstände normal.",
-        "<b>Aufbewahrt</b> werden 30 Tage, höchstens 300 Stillstände. Die Messung selbst kostet praktisch nichts.",
-      ])}
       ${this._hilfe("tempo", "Erklärung: Was bremst Home Assistant?", [
         "<b>Blockierende Aufrufe:</b> Home Assistant arbeitet alles in einer Schleife ab. Liest eine Integration darin eine Datei oder wartet auf das Netz, steht in dieser Zeit alles andere – Schalter reagieren verzögert, Automationen starten später. Home Assistant meldet das als „blocking call“ und nennt die Integration.",
         "<b>Langsame Abfragen:</b> Braucht eine Abfrage länger als ihr eigener Takt oder länger als 10 Sekunden, hängt meist das Gerät oder der Dienst dahinter.",
@@ -3781,10 +3816,7 @@ class PebsLogsAuswertungKarte extends HTMLElement {
     const luText = lu.length ? ` Updates: ${lu.map((u) => `${esc(u.name)} ${esc(u.auf)} ${u.stand === "fertig" ? "installiert" : u.stand === "fehler" ? `<b>fehlgeschlagen</b> (${esc(u.fehler)})` : "nicht installiert"}`).join(", ")}.` : "";
     const fehlt = l.nicht_da || [];
     const ergebnis = l.hoch ? `<div class="z-ergebnis"><ha-icon icon="${fehlt.length ? "mdi:alert-circle-outline" : "mdi:check-circle-outline"}" style="color:${fehlt.length ? STATUS.ernst : STATUS.gut}"></ha-icon><div class="z-text"><b>Letzter Neustart ${esc(zeitpunkt(l.hoch))}</b><div class="klein">${fehlt.length ? `${l.endgueltig ? "Nicht wieder da" : "Noch nicht da"}: ${fehlt.map((x) => esc(x.name)).join(", ")}.` : "Alles wieder da."}${l.endgueltig ? "" : " Endgültig geprüft wird zehn Minuten nach dem Start."}${(l.erledigt || []).length ? ` Erledigt für: ${l.erledigt.map((x) => esc(x.chat)).join(", ")}.` : ""}${luText}${(l.gefragt || []).length ? " Claude sieht sich den Neustart an – die Antwort steht unten am Eintrag." : ""}</div></div></div>` : "";
-    return `<div class="zentrale"><h3><ha-icon icon="mdi:source-merge"></ha-icon>Neustart-Zentrale${w.length ? ` <span class="zahl">${w.length}</span>` : ""}</h3>
-      ${w.length ? `<div class="klein">${mz(w.length, "Chat wartet", "Chats warten")} auf einen Neustart – einer reicht für alle.</div>` : `<div class="klein">Kein Chat wartet auf einen Neustart.</div>`}
-      ${wuensche}${arbeiten}${auftrag ? this._zAuftrag(auftrag) : ""}${updates}${knopf}${ergebnis}
-      ${this._hilfe("zentrale", "Erklärung: So funktioniert die Neustart-Zentrale (erweitert in 1.6)", [
+    const hk = this._hilfeK("zentrale", "So funktioniert die Neustart-Zentrale", [
         "<b>Wozu:</b> Arbeitest du in mehreren Chats gleichzeitig, startet keiner mehr selbst neu. Jeder Chat trägt hier nur ein, wofür er einen Neustart braucht. Du startest einmal für alle.",
         "<b>Updates gleich mitmachen (neu in 1.6):</b> Hier stehen die offenen Updates von Home Assistant, den Apps und dem Marketplace. Was einen Haken hat, wird nacheinander installiert, danach startet Home Assistant einmal neu. Beim Tippen auf den Knopf wird vorher noch einmal nach neuen Updates gesucht, wenn das länger als zehn Minuten her ist.",
         "<b>Ohne Haken</b> sind die große Monatsversion von Home Assistant (z. B. 2027.1), weil sie Integrationen lahmlegen kann, und das Betriebssystem, weil dabei das ganze Gerät neu startet. Du kannst sie selbst anhaken, aber nur eins von beiden auf einmal. Vor einem Update von Home Assistant oder dem Betriebssystem wird ein Backup gemacht.",
@@ -3797,7 +3829,10 @@ class PebsLogsAuswertungKarte extends HTMLElement {
         "<b>Danach</b> wird verglichen, ob alle Integrationen von vorher wieder laufen – nach anderthalb und endgültig nach zehn Minuten.",
         "<b>Kein Neustart ohne dich:</b> Auch nachts nicht, damit Alarme nicht unbemerkt ausfallen. Offene Wünsche bleiben 14 Tage stehen; die orange Zahl erinnert daran.",
         `<b>Claude sieht nach:</b> War ein Neustart langsam oder unerwartet, fehlt etwas oder gibt es eine neue Warnung, geht nach zehn Minuten eine Frage an Claude – höchstens drei am Tag, dieselbe Sache nur einmal in 7 Tagen. Zurzeit ist das <b>${z.claude ? "eingeschaltet" : "ausgeschaltet"}</b> (Einstellungen → Geräte &amp; Dienste → peBs Logs-Auswertung → Konfigurieren).`,
-      ])}</div>`;
+      ]);
+    return `<div class="zentrale"><h3><ha-icon icon="mdi:source-merge"></ha-icon>Neustart-Zentrale${w.length ? ` <span class="zahl">${w.length}</span>` : ""}${hk.knopf}</h3>${hk.text}
+      ${w.length ? `<div class="klein">${mz(w.length, "Chat wartet", "Chats warten")} auf einen Neustart – einer reicht für alle.</div>` : `<div class="klein">Kein Chat wartet auf einen Neustart.</div>`}
+      ${wuensche}${arbeiten}${auftrag ? this._zAuftrag(auftrag) : ""}${updates}${knopf}${ergebnis}</div>`;
   }
 
   _tab_neustarts() {
@@ -4071,6 +4106,17 @@ class PebsLogsAuswertungKarte extends HTMLElement {
       .willkommen { text-align: center; padding: 18px 8px; } .willkommen > ha-icon { --mdc-icon-size: 40px; color: var(--akzent); } .willkommen p { max-width: 560px; margin: 8px auto; font-size: 13px; }
       @media (max-width: 520px) { .breit { display: none; } .kacheln { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); } }
       @media print { .tabs, .knoepfe, details.pebs-hilfe { display: none; } }
+      /* Kleines Fragezeichen am Abschnitt (gleich in allen peBs-Karten mit Abschnitts-Erklärungen) */
+      .hk-knopf { flex: none; align-self: center; width: 40px; height: 40px; margin: -9px -8px -9px auto; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--success-color, #43a047); cursor: pointer; display: inline-grid; place-items: center; font: inherit; vertical-align: middle; }
+      .hk-knopf ha-icon, h2 .hk-knopf ha-icon, h3 .hk-knopf ha-icon, h4 .hk-knopf ha-icon { --mdc-icon-size: 22px; color: var(--success-color, #43a047); }
+      .hk-knopf:hover, .hk-knopf:focus-visible { background: color-mix(in srgb, var(--success-color, #43a047) 18%, transparent); outline: none; }
+      .hk-kopf { display: flex; align-items: center; gap: 6px; }
+      .hk-text { margin: 6px 0 8px; border: 2px solid var(--success-color, #43a047); border-radius: 10px; overflow: hidden; background: color-mix(in srgb, var(--success-color, #43a047) 9%, var(--card-background-color, #fff)); font-weight: 400; text-align: left; }
+      .hk-text[hidden] { display: none; }
+      .hk-inhalt { padding: 8px 12px; font-size: 13px; line-height: 1.45; color: var(--primary-text-color); }
+      .hk-inhalt ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 5px; } .hk-inhalt p { margin: 6px 0 0; } .hk-inhalt b { font-weight: 600; }
+      .hk-zu { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 26px; margin: 0; padding: 2px 12px; border: 0; border-radius: 0; background: var(--success-color, #43a047); color: #fff; font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; text-align: left; --mdc-icon-size: 16px; }
+      .hk-zu ha-icon { color: #fff; --mdc-icon-size: 16px; }
       details.pebs-hilfe { border: 1px dashed var(--divider-color); border-radius: 10px; padding: 6px 10px; margin: 8px 0; }
       details.pebs-hilfe > summary { cursor: pointer; list-style: none; display: flex; gap: 6px; align-items: center; color: var(--akzent); font-size: 13px; font-weight: 500; margin: 0; }
       details.pebs-hilfe > summary::-webkit-details-marker { display: none; }
