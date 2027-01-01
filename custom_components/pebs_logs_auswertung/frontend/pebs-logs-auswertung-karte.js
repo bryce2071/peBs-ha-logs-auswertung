@@ -4,7 +4,7 @@
  * und Namen), Änderungen über die Dienste der Integration. Diagramme: eigenes SVG mit Tooltip und Tabellenansicht.
  * Optionen: tab (Start-Reiter: hinweise, sicherheit, tempo, neustarts, flut), titel.
  */
-const VERSION = "1.10.0";
+const VERSION = "1.11.0";
 const DOMAIN = "pebs_logs_auswertung";
 const HERKUNFT = "peBs Logs-Auswertung";
 const STATUS_SENSOR = "sensor.pebs_logs_status";
@@ -923,6 +923,218 @@ const pebsStand = (zeit) => {
   return `Zuletzt aktualisiert: ${z(d.getDate())}.${z(d.getMonth() + 1)}.${d.getFullYear()}, ${z(d.getHours())}:${z(d.getMinutes())} Uhr`;
 };
 // ------------------------------------------------------------------ Ende „Animierter Aktualisieren-Knopf“
+
+// ─── Auswahl als helles Feld mit Liste (gemeinsamer Baustein „PebsAuswahl“, Stand 1.1.2027) ───────────────────────────
+// Wunsch des Nutzers (1.1.2027): Auswahlfelder sollen überall aussehen wie „Gerätekategorie“ in peBs Geräteverwaltung –
+// helles Feld mit dem jetzigen Wert und Pfeil, antippen klappt darunter die Liste auf (ab 9 Einträgen mit Suchfeld).
+// Gleich in allen peBs-Karten; Änderungen in allen Karten mitziehen.
+// Einbinden: PebsAuswahl.anbinden(shadowRoot, "select.st-wahl") – das <select> bleibt im HTML der Karte (und in den
+// Tests) unverändert; der Baustein blendet es aus, setzt beim Antippen einer Zeile seinen Wert und löst „change“ aus,
+// die Karte merkt also nichts. Nach dem Neuzeichnen der Karte wird eine offene Liste wieder geöffnet.
+class PebsAuswahl {
+  static anbinden(wurzel, auswahl = "select[data-pebs-auswahl]") {
+    if (!wurzel || typeof wurzel.querySelectorAll !== "function" || typeof document === "undefined") return null;
+    if (!wurzel.__pebsAuswahl) wurzel.__pebsAuswahl = new PebsAuswahl(wurzel, auswahl);
+    return wurzel.__pebsAuswahl;
+  }
+
+  constructor(wurzel, auswahl) {
+    this.wurzel = wurzel;
+    this.auswahl = auswahl;
+    this.offen = null; // { key, text, rollen }
+    this.geplant = false;
+    const an = (art, f) => { if (typeof wurzel.addEventListener === "function") wurzel.addEventListener(art, f, true); };
+    an("click", (e) => this.klick(e));
+    an("input", (e) => this.tippen(e));
+    an("keydown", (e) => this.taste(e));
+    if (typeof MutationObserver === "function") new MutationObserver(() => this.planen()).observe(wurzel, { childList: true, subtree: true });
+    this.planen();
+  }
+
+  planen() {
+    if (this.geplant) return;
+    this.geplant = true;
+    Promise.resolve().then(() => { this.geplant = false; try { this.pruefen(); } catch (e) { /* die Karte bleibt bedienbar */ } });
+  }
+
+  stil() {
+    const w = this.wurzel;
+    if (w.querySelector && w.querySelector("style[data-pebs-auswahl]")) return;
+    const s = document.createElement("style");
+    s.setAttribute("data-pebs-auswahl", "");
+    s.textContent = PebsAuswahl.CSS;
+    w.appendChild(s);
+  }
+
+  schluessel(sel, nr) {
+    const teile = [...sel.attributes].filter((a) => a.name.startsWith("data-") && !["data-vorher", "data-spaeter", "data-pebs-aw", "data-pebs-x"].includes(a.name)).map((a) => `${a.name}=${a.value}`);
+    return `${teile.join("|") || sel.name || sel.className.replace(/\s*pebs-aw-quelle/, "").replace(/\bst-(?!wahl)\S+/g, "").trim()}#${nr}`;
+  }
+
+  text(sel) {
+    const o = sel.options && sel.options[sel.selectedIndex];
+    return o ? o.textContent : "";
+  }
+
+  pruefen() {
+    const w = this.wurzel;
+    const alle = [...w.querySelectorAll(this.auswahl)];
+    if (!alle.length) { this.offen = null; return; }
+    this.stil();
+    const zahl = new Map();
+    for (const sel of alle) {
+      const roh = this.schluessel(sel, 0);
+      const nr = zahl.get(roh) || 0;
+      zahl.set(roh, nr + 1);
+      const key = this.schluessel(sel, nr);
+      let k = sel.nextElementSibling;
+      if (!k || !k.classList || !k.classList.contains("pebs-aw-knopf")) {
+        k = document.createElement("button");
+        k.type = "button";
+        k.innerHTML = `<span></span><ha-icon icon="mdi:chevron-down"></ha-icon>`;
+        sel.classList.add("pebs-aw-quelle");
+        sel.after(k);
+      }
+      const klassen = `pebs-aw-knopf ${[...sel.classList].filter((c) => /^st-/.test(c) && c !== "st-wahl").join(" ")}`.trim();
+      if (k.className !== klassen) k.className = klassen;
+      if (k.dataset.pebsAw !== key) k.dataset.pebsAw = key;
+      if (sel.dataset.pebsAw !== key) sel.dataset.pebsAw = key;
+      const t = this.text(sel);
+      if (k.firstElementChild.textContent !== t) k.firstElementChild.textContent = t;
+      const titel = sel.getAttribute("aria-label") || sel.title || "Auswahl";
+      if (k.title !== (sel.title || "")) k.title = sel.title || "";
+      if (k.getAttribute("aria-label") !== `${titel}: ${t}`) k.setAttribute("aria-label", `${titel}: ${t}`);
+      if (k.disabled !== !!sel.disabled) k.disabled = !!sel.disabled;
+      const auf = !!this.offen && this.offen.key === key;
+      if (k.getAttribute("aria-expanded") !== String(auf)) {
+        k.setAttribute("aria-expanded", String(auf));
+        k.lastElementChild.setAttribute("icon", `mdi:chevron-${auf ? "up" : "down"}`);
+      }
+      const box = k.nextElementSibling && k.nextElementSibling.classList && k.nextElementSibling.classList.contains("pebs-aw-box") ? k.nextElementSibling : null;
+      if (auf && !box) this.kasten(sel, k);
+      if (!auf && box) box.remove();
+    }
+    if (this.offen && !alle.some((s) => s.dataset.pebsAw === this.offen.key)) this.offen = null;
+  }
+
+  zeilen(sel, text) {
+    const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+    const klein = String(text || "").trim().toLowerCase();
+    const zeile = (o) => (klein && !o.textContent.toLowerCase().includes(klein)) || o.hidden ? "" : `<button type="button" class="pebs-aw-zeile${o.selected ? " an" : ""}" data-wert="${esc(o.value)}"${o.disabled ? " disabled" : ""}>${esc(o.textContent)}</button>`;
+    let html = "";
+    for (const kind of sel.children) {
+      if (kind.tagName === "OPTGROUP") {
+        const innen = [...kind.children].map(zeile).join("");
+        if (innen) html += `<div class="pebs-aw-gruppe">${esc(kind.label)}</div>${innen}`;
+      } else if (kind.tagName === "OPTION") html += zeile(kind);
+    }
+    return html || `<div class="pebs-aw-gruppe">nichts gefunden</div>`;
+  }
+
+  kasten(sel, k) {
+    const o = this.offen;
+    const box = document.createElement("div");
+    box.className = "pebs-aw-box";
+    box.dataset.pebsAwBox = o.key;
+    const viele = sel.options.length > 8;
+    box.innerHTML = `${viele ? `<input type="search" class="pebs-aw-suche" placeholder="Suchen …" aria-label="In der Liste suchen" autocomplete="off">` : ""}<div class="pebs-aw-liste"></div>`;
+    const liste = box.lastElementChild;
+    if (viele) box.firstElementChild.value = o.text || "";
+    liste.innerHTML = this.zeilen(sel, o.text);
+    k.after(box);
+    if (o.rollen) liste.scrollTop = o.rollen;
+    liste.addEventListener("scroll", () => { if (this.offen) this.offen.rollen = liste.scrollTop; }, { passive: true });
+    if (o.fokus && viele) { try { box.firstElementChild.focus({ preventScroll: true }); } catch (e) { /* ohne Fokus weiter */ } }
+  }
+
+  quelle(el) {
+    const key = el && el.dataset && (el.dataset.pebsAw || (el.closest(".pebs-aw-box") || {}).dataset?.pebsAwBox);
+    return key ? [...this.wurzel.querySelectorAll(this.auswahl)].find((s) => s.dataset.pebsAw === key) : null;
+  }
+
+  ziel(e) {
+    const weg = typeof e.composedPath === "function" ? e.composedPath() : [e.target];
+    for (const el of weg) {
+      if (el === this.wurzel) break;
+      if (el && el.classList && (el.classList.contains("pebs-aw-knopf") || el.classList.contains("pebs-aw-zeile") || el.classList.contains("pebs-aw-box"))) return el;
+    }
+    return null;
+  }
+
+  klick(e) {
+    const el = this.ziel(e);
+    if (!el) return;
+    e.stopPropagation();
+    if (el.classList.contains("pebs-aw-box")) return; // Suchfeld und Zwischenraum: nichts weiter
+    e.preventDefault();
+    if (el.classList.contains("pebs-aw-knopf")) {
+      if (el.disabled) return;
+      const key = el.dataset.pebsAw;
+      this.offen = this.offen && this.offen.key === key ? null : { key, text: "", rollen: 0 };
+      this.pruefen();
+      const box = this.offen && el.nextElementSibling;
+      if (box && typeof PebsPosition !== "undefined" && typeof PebsPosition.zeigen === "function") { try { PebsPosition.zeigen(box, { ganz: true }); } catch (x) { /* bleibt, wo es ist */ } }
+      return;
+    }
+    const sel = this.quelle(el);
+    if (!sel || el.disabled) return;
+    this.waehlen(sel, el.dataset.wert);
+  }
+
+  waehlen(sel, wert) {
+    const anders = sel.value !== wert;
+    this.offen = null;
+    sel.value = wert;
+    this.pruefen();
+    if (anders) sel.dispatchEvent(new Event("change", { bubbles: true }));
+    this.planen();
+  }
+
+  tippen(e) {
+    const feld = e.target && e.target.classList && e.target.classList.contains("pebs-aw-suche") ? e.target : (typeof e.composedPath === "function" ? e.composedPath()[0] : null);
+    if (!feld || !feld.classList || !feld.classList.contains("pebs-aw-suche") || !this.offen) return;
+    e.stopPropagation();
+    const sel = this.quelle(feld);
+    if (!sel) return;
+    this.offen.text = feld.value;
+    this.offen.fokus = true;
+    this.offen.rollen = 0;
+    feld.nextElementSibling.innerHTML = this.zeilen(sel, feld.value);
+  }
+
+  taste(e) {
+    const feld = typeof e.composedPath === "function" ? e.composedPath()[0] : e.target;
+    if (!feld || !feld.classList || !feld.classList.contains("pebs-aw-suche") || !this.offen) return;
+    if (e.key === "Escape") { e.stopPropagation(); this.offen = null; this.pruefen(); return; }
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    e.stopPropagation();
+    const z = feld.nextElementSibling.querySelectorAll("button.pebs-aw-zeile:not([disabled])");
+    const sel = this.quelle(feld);
+    if (z.length === 1 && sel) this.waehlen(sel, z[0].dataset.wert);
+  }
+}
+PebsAuswahl.CSS = `
+  select.pebs-aw-quelle { display:none !important; }
+  button.pebs-aw-knopf { display:inline-flex; align-items:center; gap:6px; max-width:100%; min-height:30px; box-sizing:border-box; margin:0; font:inherit; font-size:.86rem; line-height:1.2; font-weight:400; text-align:left; padding:5px 8px 5px 10px; border-radius:10px; border:1px solid var(--divider-color, rgba(127,127,127,.35)); background:var(--card-background-color, #fff); color:var(--primary-text-color, #212121); cursor:pointer; }
+  button.pebs-aw-knopf > span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  button.pebs-aw-knopf ha-icon { --mdc-icon-size:18px; flex:none; color:var(--secondary-text-color, #727272); }
+  button.pebs-aw-knopf[disabled] { opacity:.55; cursor:default; }
+  button.pebs-aw-knopf:focus-visible, button.pebs-aw-zeile:focus-visible { outline:2px solid var(--primary-color, #257de0); outline-offset:1px; }
+  button.pebs-aw-knopf.st-zu_pruefen > span { color: color-mix(in srgb, var(--warning-color, #ffa600) 70%, var(--primary-text-color, #212121)); font-weight:600; }
+  button.pebs-aw-knopf.st-zu_klaeren > span { color: color-mix(in srgb, #e65100 75%, var(--primary-text-color, #212121)); font-weight:600; }
+  button.pebs-aw-knopf.st-wartet > span, button.pebs-aw-knopf.st-spaeter > span { color: var(--primary-color, #257de0); font-weight:600; }
+  button.pebs-aw-knopf.st-erledigt > span { color: var(--success-color, #43a047); }
+  .pebs-aw-box { flex:1 1 100%; width:100%; box-sizing:border-box; border:1px solid var(--divider-color, rgba(127,127,127,.35)); border-radius:12px; padding:8px 10px; margin:6px 0; background:var(--secondary-background-color, rgba(127,127,127,.04)); color:var(--primary-text-color, #212121); font-size:.86rem; font-weight:400; font-style:normal; text-align:left; white-space:normal; cursor:default; }
+  input.pebs-aw-suche { display:block; width:100%; box-sizing:border-box; font:inherit; font-size:.88rem; padding:7px 9px; margin:0 0 6px; border-radius:10px; border:1px solid var(--divider-color, rgba(127,127,127,.35)); background:var(--card-background-color, #fff); color:var(--primary-text-color, #212121); }
+  .pebs-aw-liste { max-height:min(70vh, 560px); overflow-y:auto; overscroll-behavior:contain; }
+  button.pebs-aw-zeile { display:block; width:100%; box-sizing:border-box; margin:0; text-align:left; font:inherit; color:inherit; background:none; border:0; border-top:1px solid var(--divider-color, rgba(127,127,127,.35)); border-radius:0; padding:9px 8px; cursor:pointer; overflow-wrap:anywhere; }
+  button.pebs-aw-zeile:first-child, .pebs-aw-gruppe + button.pebs-aw-zeile { border-top:0; }
+  button.pebs-aw-zeile.an { background:rgba(37,125,224,.12); }
+  button.pebs-aw-zeile:hover { background:rgba(127,127,127,.12); }
+  button.pebs-aw-zeile[disabled] { opacity:.5; cursor:default; }
+  .pebs-aw-gruppe { font-size:.72rem; letter-spacing:.04em; text-transform:uppercase; color:var(--secondary-text-color, #727272); padding:8px 8px 3px; }
+`;
 
 // ------------------------------------------------------------------ ✕ zum Leeren (gleich in allen peBs-Karten)
 // Jedes Eingabe- und Suchfeld (Text, Zahl, Suche, E-Mail, Telefon, Passwort, mehrzeilig) zeigt rechts ein ✕, sobald etwas
@@ -2921,6 +3133,7 @@ class PebsLogsAuswertungKarte extends HTMLElement {
     PebsPosition.anbinden(this.shadowRoot);
     this._mk = new PebsMarkieren(this.shadowRoot, { tips: ".tooltip" });
     PebsLeeren.anbinden(this.shadowRoot);
+    PebsAuswahl.anbinden(this.shadowRoot, "select.st-wahl"); // Zustand als helles Feld mit Liste
     PebsAktualisieren.anbinden(this.shadowRoot); // animierter Aktualisieren-Knopf
     PebsKlappen.anbinden(this.shadowRoot);
     this._tab = "hinweise";
@@ -3174,6 +3387,7 @@ class PebsLogsAuswertungKarte extends HTMLElement {
       "<b>Nur für Administratoren:</b> Logs enthalten Adressen und Namen. Die Sensoren zeigen deshalb nur Zahlen; Beispiele aus dem Log stehen nur in dieser Karte. Passwörter, Schlüssel und lange Zeichenketten werden in Beispielen unkenntlich gemacht.",
       "<b>Keine Handy-Meldungen:</b> Alles steht hier zum Nachlesen. Wer doch eine Meldung möchte, nimmt den Sensor „Offene Hinweise“ in einer eigenen Automation.",
       "<b>Aktualisieren</b> liest die Journale sofort. Einstellen lässt sich unter Einstellungen → Geräte &amp; Dienste → peBs Logs-Auswertung → Konfigurieren, welche Journale gelesen werden und wie oft.",
+      "<b>Zustand als helles Feld mit Liste (neu in 1.11):</b> Der Zustand eines Eintrags ist kein Auswahlfeld des Geräts mehr, sondern ein helles Feld mit dem jetzigen Zustand und einem Pfeil – so wie „Gerätekategorie“ in der Geräteverwaltung und „Stand“ in der Hausanalyse. Antippen klappt direkt darunter die Liste auf: der jetzige Zustand ist blau hinterlegt, oben grenzt ein Suchfeld die Liste ein (die Tastatur geht erst auf, wenn du hineintippst). Eine Zeile antippen speichert sofort wie bisher; noch einmal aufs Feld tippen klappt die Liste ohne Änderung zu.",
       "<b>✕ zum Leeren:</b> Im Textfeld von „Claude fragen“ bzw. „Antworten“ steht oben rechts ein ✕, sobald etwas drinsteht und du darin schreibst (am Rechner auch beim Darüberfahren). Ein Tipp darauf leert das Feld, Strg+Z holt den Text gleich danach zurück.",
     ]);
   }
