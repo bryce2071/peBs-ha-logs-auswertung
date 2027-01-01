@@ -4,7 +4,7 @@
  * und Namen), Änderungen über die Dienste der Integration. Diagramme: eigenes SVG mit Tooltip und Tabellenansicht.
  * Optionen: tab (Start-Reiter: hinweise, sicherheit, tempo, neustarts, flut), titel.
  */
-const VERSION = "1.11.0";
+const VERSION = "1.11.1";
 const DOMAIN = "pebs_logs_auswertung";
 const HERKUNFT = "peBs Logs-Auswertung";
 const STATUS_SENSOR = "sensor.pebs_logs_status";
@@ -924,13 +924,19 @@ const pebsStand = (zeit) => {
 };
 // ------------------------------------------------------------------ Ende „Animierter Aktualisieren-Knopf“
 
-// ─── Auswahl als helles Feld mit Liste (gemeinsamer Baustein „PebsAuswahl“, Stand 1.1.2027) ───────────────────────────
+// ─── Auswahl als helles Feld mit Liste (gemeinsamer Baustein „PebsAuswahl“, Fassung 2 vom 1.1.2027) ───────────────────────────
 // Wunsch des Nutzers (1.1.2027): Auswahlfelder sollen überall aussehen wie „Gerätekategorie“ in peBs Geräteverwaltung –
 // helles Feld mit dem jetzigen Wert und Pfeil, antippen klappt darunter die Liste auf (ab 9 Einträgen mit Suchfeld).
 // Gleich in allen peBs-Karten; Änderungen in allen Karten mitziehen.
 // Einbinden: PebsAuswahl.anbinden(shadowRoot, "select.st-wahl") – das <select> bleibt im HTML der Karte (und in den
 // Tests) unverändert; der Baustein blendet es aus, setzt beim Antippen einer Zeile seinen Wert und löst „change“ aus,
 // die Karte merkt also nichts. Nach dem Neuzeichnen der Karte wird eine offene Liste wieder geöffnet.
+// Fassung 2: (a) auch für <input list="…"> (Feld mit Vorschlägen): die Vorschläge stehen als Liste da, ein neuer Text
+// wird über das Suchfeld angelegt („… neu anlegen“), der Baustein setzt den Wert und löst „input“ und „change“ aus
+// (data-pebs-aw-neu="aus": nur Vorhandenes). (b) <select data-pebs-aw-neu>: Neues über das Suchfeld – der Baustein hängt
+// eine <option> mit dem Text an und wählt sie; der Wert des Attributs nennt eine Option, die dann nicht gezeigt wird
+// (z. B. „Neuer Grund …“). (c) Felder ohne st-wahl füllen die Zeile (pebs-aw-feld); data-pebs-aw-schmal: nur so breit
+// wie der Text.
 class PebsAuswahl {
   static anbinden(wurzel, auswahl = "select[data-pebs-auswahl]") {
     if (!wurzel || typeof wurzel.querySelectorAll !== "function" || typeof document === "undefined") return null;
@@ -971,7 +977,31 @@ class PebsAuswahl {
     return `${teile.join("|") || sel.name || sel.className.replace(/\s*pebs-aw-quelle/, "").replace(/\bst-(?!wahl)\S+/g, "").trim()}#${nr}`;
   }
 
+  istFeld(sel) { return sel.tagName === "INPUT"; }
+
+  // Einträge der Quelle: [{ gruppe }] und [{ wert, text, an, aus }]
+  eintraege(sel) {
+    if (this.istFeld(sel)) {
+      const id = sel.getAttribute("list");
+      const dl = id ? [...this.wurzel.querySelectorAll("datalist")].find((d) => d.id === id) : null;
+      const werte = dl ? [...dl.querySelectorAll("option")].map((o) => o.value).filter(Boolean) : [];
+      if (sel.value && !werte.some((w) => w.toLowerCase() === sel.value.toLowerCase())) werte.push(sel.value);
+      const leer = sel.value && !sel.required ? [{ wert: "", text: (sel.getAttribute("placeholder") || "").trim() || "– kein Eintrag –", an: false }] : [];
+      return [...leer, ...[...new Set(werte)].map((w) => ({ wert: w, text: w, an: w === sel.value }))];
+    }
+    const weg = sel.hasAttribute("data-pebs-aw-neu") ? sel.getAttribute("data-pebs-aw-neu") : null;
+    const aus = [];
+    const eine = (o) => { if (!o.hidden && !(weg && o.value === weg)) aus.push({ wert: o.value, text: o.textContent, an: o.selected, aus: o.disabled }); };
+    for (const kind of sel.children) {
+      if (kind.tagName === "OPTGROUP") { aus.push({ gruppe: kind.label }); [...kind.children].forEach(eine); } else if (kind.tagName === "OPTION") eine(kind);
+    }
+    return aus;
+  }
+
+  neuErlaubt(sel) { return this.istFeld(sel) ? sel.getAttribute("data-pebs-aw-neu") !== "aus" && !sel.readOnly : sel.hasAttribute("data-pebs-aw-neu"); }
+
   text(sel) {
+    if (this.istFeld(sel)) return sel.value;
     const o = sel.options && sel.options[sel.selectedIndex];
     return o ? o.textContent : "";
   }
@@ -995,12 +1025,15 @@ class PebsAuswahl {
         sel.classList.add("pebs-aw-quelle");
         sel.after(k);
       }
-      const klassen = `pebs-aw-knopf ${[...sel.classList].filter((c) => /^st-/.test(c) && c !== "st-wahl").join(" ")}`.trim();
+      const feld = !sel.classList.contains("st-wahl");
+      const klassen = `pebs-aw-knopf ${feld ? (sel.hasAttribute("data-pebs-aw-schmal") ? "pebs-aw-schmal" : "pebs-aw-feld") : ""} ${[...sel.classList].filter((c) => /^st-/.test(c) && c !== "st-wahl").join(" ")}`.replace(/\s+/g, " ").trim();
       if (k.className !== klassen) k.className = klassen;
       if (k.dataset.pebsAw !== key) k.dataset.pebsAw = key;
       if (sel.dataset.pebsAw !== key) sel.dataset.pebsAw = key;
       const t = this.text(sel);
-      if (k.firstElementChild.textContent !== t) k.firstElementChild.textContent = t;
+      const zeigen = t || (this.istFeld(sel) ? (sel.getAttribute("placeholder") || "").trim() || "Auswählen …" : "");
+      if (k.firstElementChild.textContent !== zeigen) k.firstElementChild.textContent = zeigen;
+      if (k.firstElementChild.classList.contains("pebs-aw-leer") !== !t) k.firstElementChild.classList.toggle("pebs-aw-leer", !t);
       const titel = sel.getAttribute("aria-label") || sel.title || "Auswahl";
       if (k.title !== (sel.title || "")) k.title = sel.title || "";
       if (k.getAttribute("aria-label") !== `${titel}: ${t}`) k.setAttribute("aria-label", `${titel}: ${t}`);
@@ -1020,14 +1053,18 @@ class PebsAuswahl {
   zeilen(sel, text) {
     const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
     const klein = String(text || "").trim().toLowerCase();
-    const zeile = (o) => (klein && !o.textContent.toLowerCase().includes(klein)) || o.hidden ? "" : `<button type="button" class="pebs-aw-zeile${o.selected ? " an" : ""}" data-wert="${esc(o.value)}"${o.disabled ? " disabled" : ""}>${esc(o.textContent)}</button>`;
+    const alle = this.eintraege(sel);
     let html = "";
-    for (const kind of sel.children) {
-      if (kind.tagName === "OPTGROUP") {
-        const innen = [...kind.children].map(zeile).join("");
-        if (innen) html += `<div class="pebs-aw-gruppe">${esc(kind.label)}</div>${innen}`;
-      } else if (kind.tagName === "OPTION") html += zeile(kind);
+    let kopf = "";
+    for (const o of alle) {
+      if (o.gruppe !== undefined) { kopf = `<div class="pebs-aw-gruppe">${esc(o.gruppe)}</div>`; continue; }
+      if (klein && !o.text.toLowerCase().includes(klein)) continue;
+      html += `${kopf}<button type="button" class="pebs-aw-zeile${o.an ? " an" : ""}" data-wert="${esc(o.wert)}"${o.aus ? " disabled" : ""}>${esc(o.text)}</button>`;
+      kopf = "";
     }
+    const neu = String(text || "").trim().replace(/\s+/g, " ");
+    if (neu && this.neuErlaubt(sel) && !alle.some((o) => o.gruppe === undefined && o.wert !== "" && o.text.trim().toLowerCase() === klein)) html += `<button type="button" class="pebs-aw-zeile pebs-aw-neu" data-wert="${esc(neu)}" data-neu="1">„${esc(neu)}“ neu anlegen</button>`;
+    if (!html && this.istFeld(sel) && !klein) return `<div class="pebs-aw-gruppe">noch nichts vorhanden – oben eintippen</div>`;
     return html || `<div class="pebs-aw-gruppe">nichts gefunden</div>`;
   }
 
@@ -1036,8 +1073,9 @@ class PebsAuswahl {
     const box = document.createElement("div");
     box.className = "pebs-aw-box";
     box.dataset.pebsAwBox = o.key;
-    const viele = sel.options.length > 8;
-    box.innerHTML = `${viele ? `<input type="search" class="pebs-aw-suche" placeholder="Suchen …" aria-label="In der Liste suchen" autocomplete="off">` : ""}<div class="pebs-aw-liste"></div>`;
+    const neu = this.neuErlaubt(sel);
+    const viele = neu || this.eintraege(sel).length > 8;
+    box.innerHTML = `${viele ? `<input type="search" class="pebs-aw-suche" maxlength="${Number(sel.getAttribute("maxlength")) || 80}" placeholder="${neu ? "Suchen oder neu …" : "Suchen …"}" aria-label="${neu ? "In der Liste suchen oder neu eingeben" : "In der Liste suchen"}" autocomplete="off">` : ""}<div class="pebs-aw-liste"></div>`;
     const liste = box.lastElementChild;
     if (viele) box.firstElementChild.value = o.text || "";
     liste.innerHTML = this.zeilen(sel, o.text);
@@ -1084,8 +1122,16 @@ class PebsAuswahl {
   waehlen(sel, wert) {
     const anders = sel.value !== wert;
     this.offen = null;
+    if (!this.istFeld(sel) && ![...sel.options].some((o) => o.value === wert)) { // neu angelegt
+      const o = document.createElement("option");
+      o.value = wert;
+      o.textContent = wert;
+      o.setAttribute("data-pebs-aw-eigen", ""); // die Karte erkennt daran: eben neu angelegt
+      sel.appendChild(o);
+    }
     sel.value = wert;
     this.pruefen();
+    if (anders && this.istFeld(sel)) sel.dispatchEvent(new Event("input", { bubbles: true }));
     if (anders) sel.dispatchEvent(new Event("change", { bubbles: true }));
     this.planen();
   }
@@ -1115,7 +1161,11 @@ class PebsAuswahl {
   }
 }
 PebsAuswahl.CSS = `
-  select.pebs-aw-quelle { display:none !important; }
+  select.pebs-aw-quelle, input.pebs-aw-quelle { display:none !important; }
+  button.pebs-aw-knopf.pebs-aw-feld { display:flex; width:100%; justify-content:space-between; min-height:36px; font-size:inherit; }
+  button.pebs-aw-knopf.pebs-aw-schmal { font-size:inherit; min-height:36px; }
+  button.pebs-aw-knopf > span.pebs-aw-leer { color:var(--secondary-text-color, #727272); }
+  button.pebs-aw-zeile.pebs-aw-neu { color:var(--primary-color, #257de0); font-weight:600; }
   button.pebs-aw-knopf { display:inline-flex; align-items:center; gap:6px; max-width:100%; min-height:30px; box-sizing:border-box; margin:0; font:inherit; font-size:.86rem; line-height:1.2; font-weight:400; text-align:left; padding:5px 8px 5px 10px; border-radius:10px; border:1px solid var(--divider-color, rgba(127,127,127,.35)); background:var(--card-background-color, #fff); color:var(--primary-text-color, #212121); cursor:pointer; }
   button.pebs-aw-knopf > span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   button.pebs-aw-knopf ha-icon { --mdc-icon-size:18px; flex:none; color:var(--secondary-text-color, #727272); }
