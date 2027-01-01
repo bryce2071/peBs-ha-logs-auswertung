@@ -82,6 +82,9 @@ def eigen_text(status: Any) -> str:
     return " ".join(s[len(EIGEN):].split())[:EIGEN_MAX] if s.lower().startswith(EIGEN) else ""
 
 
+GELERNT: dict[str, str] = {}  # eigene Antwort (klein) → Zustand: was du unter „Zu entscheiden“ gesagt hast (lernen.py)
+
+
 def deuten(text: Any) -> str:
     """Eigene Antwort → Zustand oder „“, wenn der Text nichts davon erkennen lässt."""
     import re
@@ -89,6 +92,8 @@ def deuten(text: Any) -> str:
     t = " ".join(str(text or "").split()).casefold()
     if not t:
         return ""
+    if t[:EIGEN_MAX] in GELERNT:
+        return GELERNT[t[:EIGEN_MAX]]
     for bedeutung, muster in DEUTUNG:
         if re.search(muster, t):
             return bedeutung

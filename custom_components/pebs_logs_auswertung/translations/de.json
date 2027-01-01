@@ -200,6 +200,42 @@
           "description": "Nur bei „jetzt neu starten“: vorher nach Updates suchen und alle vorgeschlagenen installieren (ohne große Monatsversion und Betriebssystem)."
         }
       }
+    },
+    "assistent_offen": {
+      "name": "Offene Entscheidungen (für den peBs Assistenten)",
+      "description": "Liefert dem peBs Assistenten die Frage, was eine unklare eigene Antwort bedeutet.",
+      "fields": {
+        "mit_verworfen": {
+          "name": "Mit abgeschlossenen",
+          "description": "Auch schon beantwortete Hinweise mitliefern (zum Wieder-Öffnen)."
+        }
+      }
+    },
+    "assistent_entscheiden": {
+      "name": "Entscheidung speichern (für den peBs Assistenten)",
+      "description": "Ruft der peBs Assistent auf, wenn du dort sagst, was deine Antwort bedeutet.",
+      "fields": {
+        "gruppe": {
+          "name": "Bereich",
+          "description": "antworten."
+        },
+        "id": {
+          "name": "Kennung",
+          "description": "Kennung der Frage."
+        },
+        "aktion": {
+          "name": "Aktion",
+          "description": "Der Zustand, den die Antwort ab jetzt bedeutet (z. B. erledigt)."
+        },
+        "werte": {
+          "name": "Werte",
+          "description": "Ohne Wirkung."
+        },
+        "trotzdem": {
+          "name": "Trotzdem",
+          "description": "Ohne Wirkung, vom Assistenten mitgeschickt."
+        }
+      }
     }
   }
 }

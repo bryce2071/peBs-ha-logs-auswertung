@@ -28,6 +28,8 @@ from .const import (
     DIENST_AUSWERTEN,
     DIENST_DATEN,
     DIENST_DIAGNOSE,
+    DIENST_ASSISTENT_ENTSCHEIDEN,
+    DIENST_ASSISTENT_OFFEN,
     DIENST_EINTRAG_ERLEDIGT,
     DIENST_HINWEIS_ANTWORT,
     DIENST_HINWEISE_ANTWORT,
@@ -109,6 +111,14 @@ def _geladen(hass: HomeAssistant) -> LogsAuswertung | None:
     return None
 
 
+SCHEMA_ASSISTENT_OFFEN = vol.Schema({vol.Optional("mit_verworfen", default=False): cv.boolean})
+SCHEMA_ASSISTENT_ENTSCHEIDEN = vol.Schema({
+    vol.Required("gruppe"): vol.All(cv.string, vol.Length(max=40)),
+    vol.Required("id"): vol.All(cv.string, vol.Length(max=160)),
+    vol.Required("aktion"): vol.All(cv.string, vol.Length(max=40)),
+    vol.Optional("werte"): vol.Any(None, dict), vol.Optional("trotzdem"): cv.boolean})
+
+
 async def _erlaubt(hass: HomeAssistant, call: ServiceCall) -> LogsAuswertung:
     """Logs enthalten Adressen und Namen: Benutzer ohne Administratorrechte dürfen die Dienste nicht nutzen."""
     k = _geladen(hass)
@@ -152,7 +162,21 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async def _neustart(call: ServiceCall) -> ServiceResponse:
         return await (await _erlaubt(hass, call)).async_neustart(dict(call.data), call.context)
 
+    async def _assistent_offen(call: ServiceCall) -> ServiceResponse:
+        try:
+            return (await _erlaubt(hass, call)).assistent_offen()
+        except Unauthorized:  # „Zu entscheiden“ sieht die ganze Familie – ohne Administratorrechte ist hier nichts dabei
+            return {"ok": True, "name": NAME, "gruppen": []}
+
+    async def _assistent_entscheiden(call: ServiceCall) -> ServiceResponse:
+        d = call.data
+        return await (await _erlaubt(hass, call)).async_assistent_entscheiden(d["gruppe"], d["id"], d["aktion"])
+
     optional, nur = SupportsResponse.OPTIONAL, SupportsResponse.ONLY
+    hass.services.async_register(DOMAIN, DIENST_ASSISTENT_OFFEN, _assistent_offen, schema=SCHEMA_ASSISTENT_OFFEN,
+                                 supports_response=nur)
+    hass.services.async_register(DOMAIN, DIENST_ASSISTENT_ENTSCHEIDEN, _assistent_entscheiden,
+                                 schema=SCHEMA_ASSISTENT_ENTSCHEIDEN, supports_response=optional)
     hass.services.async_register(DOMAIN, DIENST_AUSWERTEN, _auswerten, supports_response=optional)
     hass.services.async_register(DOMAIN, DIENST_DATEN, _daten, schema=SCHEMA_DATEN, supports_response=nur)
     hass.services.async_register(DOMAIN, DIENST_DIAGNOSE, _diagnose, supports_response=nur)

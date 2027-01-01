@@ -4,7 +4,7 @@
  * und Namen), Änderungen über die Dienste der Integration. Diagramme: eigenes SVG mit Tooltip und Tabellenansicht.
  * Optionen: tab (Start-Reiter: hinweise, sicherheit, tempo, neustarts, flut), titel.
  */
-const VERSION = "1.12.0";
+const VERSION = "1.13.0";
 const DOMAIN = "pebs_logs_auswertung";
 const HERKUNFT = "peBs Logs-Auswertung";
 const STATUS_SENSOR = "sensor.pebs_logs_status";
@@ -23,6 +23,8 @@ const WERT_NAME = { entity: "Betroffen", adresse: "Adresse", aufruf: "Aufruf", b
 
 const fmtZahl = (x, n = 1) => (x === null || x === undefined || Number.isNaN(Number(x)) ? "–" : new Intl.NumberFormat("de-DE", { maximumFractionDigits: n }).format(x));
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+// Was du früher zur selben Sache geantwortet hast (lernen.py)
+const wissenHtml = (x) => (x?.wissen?.satz ? `<p class="pebs-wissen"><ha-icon icon="mdi:school-outline"></ha-icon><span>${esc(x.wissen.satz)}</span></p>` : "");
 const datum = (iso) => {
   if (!iso) return "–";
   const s = String(iso).slice(0, 10);
@@ -3446,6 +3448,7 @@ class PebsLogsAuswertungKarte extends HTMLElement {
       "<b>Nur für Administratoren:</b> Logs enthalten Adressen und Namen. Die Sensoren zeigen deshalb nur Zahlen; Beispiele aus dem Log stehen nur in dieser Karte. Passwörter, Schlüssel und lange Zeichenketten werden in Beispielen unkenntlich gemacht.",
       "<b>Keine Handy-Meldungen:</b> Alles steht hier zum Nachlesen. Wer doch eine Meldung möchte, nimmt den Sensor „Offene Hinweise“ in einer eigenen Automation.",
       "<b>Aktualisieren</b> liest die Journale sofort. Einstellen lässt sich unter Einstellungen → Geräte &amp; Dienste → peBs Logs-Auswertung → Konfigurieren, welche Journale gelesen werden und wie oft.",
+      "<b>Lernt aus deinen Antworten (neu in 1.13):</b> Jede Antwort mit „stimmt nicht“, mit Notiz oder mit eigenem Text wird gemerkt. Kommt dieselbe Sache wieder, steht an jedem Hinweis im blauen Kasten, was du damals geantwortet hast. Hast du dieselbe Sache zweimal mit „stimmt nicht“ beantwortet, steht sie danach nur noch als Info da; Wichtiges bleibt immer wichtig. Bei „Claude fragen“ geht das mit. Gespeichert bleiben die letzten 300 Antworten; nimmst du eine zurück, ist sie auch hier weg.<br><b>Unklare Antworten:</b> Versteht die Karte eine eigene Antwort nicht, steht der Eintrag auf „zu klären“, und der Persönliche Assistent fragt unter „Zu entscheiden“ einmal, was sie bedeutet. Das gilt danach in allen peBs-Karten.",
       "<b>„Stimmt nicht“ und eigene Antworten (neu in 1.12):</b> In der Auswahl „Zustand“ gibt es unter „abschließen“ jetzt <b>stimmt nicht</b> – für Hinweise, die falsch sind. Der Hinweis ist damit abgeschlossen, ohne dass etwas zu tun war; schreib in die Notiz, was wirklich war. Über das Suchfeld der Liste („Suchen oder neu …“) kannst du auch eine <b>eigene Antwort</b> eintippen, z. B. „ist längst bezahlt“: Die Integration liest daraus den passenden Zustand (erledigt, stimmt nicht, später …); erkennt sie nichts, steht der Hinweis auf „zu klären“ und zeigt deinen Text. Eigene Antworten stehen danach unter „eigene Antworten“ in der Liste, solange ein Hinweis sie trägt. Im Persönlichen Assistenten steht dafür unter „Anders beantworten …“ der Zustand „stimmt nicht“ und das Feld „Eigene Antwort“. Gespeichert bleibt eine Antwort so lange wie der Hinweis selbst.",
       "<b>Zustand als helles Feld mit Liste (neu in 1.11):</b> Der Zustand eines Eintrags ist kein Auswahlfeld des Geräts mehr, sondern ein helles Feld mit dem jetzigen Zustand und einem Pfeil – so wie „Gerätekategorie“ in der Geräteverwaltung und „Stand“ in der Hausanalyse. Antippen klappt direkt darunter die Liste auf: der jetzige Zustand ist blau hinterlegt, oben grenzt ein Suchfeld die Liste ein (die Tastatur geht erst auf, wenn du hineintippst). Eine Zeile antippen speichert sofort wie bisher; noch einmal aufs Feld tippen klappt die Liste ohne Änderung zu.",
       "<b>✕ zum Leeren:</b> Im Textfeld von „Claude fragen“ bzw. „Antworten“ steht oben rechts ein ✕, sobald etwas drinsteht und du darin schreibst (am Rechner auch beim Darüberfahren). Ein Tipp darauf leert das Feld, Strg+Z holt den Text gleich danach zurück.",
@@ -3767,7 +3770,7 @@ class PebsLogsAuswertungKarte extends HTMLElement {
     const beispiel = (h.beispiele || [])[0]?.text || "";
     // Offene Hinweise darf Claude abhaken, wenn du in der Rückfrage sagst, dass es für dich erledigt ist
     const erledigen = zu ? null : { domain: DOMAIN, ziel: `hinweis:${hid}`, was: `Hinweis „${h.titel}“` };
-    const wg = PebsWeitergeben.knoepfe(this, { id: `hinweis:${hid}`, titel: h.titel, text: PebsWeitergeben.text(h.text, (h.tun || []).length ? `Was tun: ${(h.tun || []).map((t, i) => `${i + 1}. ${t}`).join(" ")}` : "", zaehler ? `Im Log: ${zaehler}` : "", beispiel ? `Beispiel: ${beispiel}` : "", zustand), quelle: HERKUNFT, tags: ["Home Assistant"], erledigen });
+    const wg = PebsWeitergeben.knoepfe(this, { id: `hinweis:${hid}`, titel: h.titel, text: PebsWeitergeben.text(h.text, h.wissen?.satz || "", (h.tun || []).length ? `Was tun: ${(h.tun || []).map((t, i) => `${i + 1}. ${t}`).join(" ")}` : "", zaehler ? `Im Log: ${zaehler}` : "", beispiel ? `Beispiel: ${beispiel}` : "", zustand), quelle: HERKUNFT, tags: ["Home Assistant"], erledigen });
     const haken = `<button class="haken ${zu ? "an" : ""} ${ohneTun ? "ohne-tun" : ""}" data-aktion="h-haken" data-id="${esc(hid)}" data-wert="${zu ? "offen" : "erledigt"}" data-vorher="${esc(st)}" data-spaeter="${esc(s.spaeter || "")}" title="${zu ? `wieder öffnen (${esc(STATUS_NAME[st] || st)})` : "erledigt"}"><ha-icon icon="${zu ? ohneTun || "mdi:checkbox-marked-circle" : "mdi:checkbox-blank-circle-outline"}"></ha-icon></button>`;
     const inWahl = !!this._hWahl && this._tab === "hinweise" && !!s.offen;
     const gewaehlt = inWahl && this._hWahl.has(hid);
@@ -3785,7 +3788,7 @@ class PebsLogsAuswertungKarte extends HTMLElement {
     return `<div class="hinweis-box ${art}${zu ? " zu" : ""}${ohneTun ? " ohne-tun" : ""}${st === "spaeter" ? " zurueck" : ""}${gewaehlt ? " gewaehlt" : ""}" data-anker="hinweis:${esc(hid)}">${inWahl ? kasten : haken}
       <div class="h-inhalt"><div class="h-titel"><ha-icon icon="${esc(h.icon || "mdi:information-outline")}"></ha-icon><b>${esc(h.titel)}</b></div>
         ${kopfzeile}
-        <p>${esc(h.text)}</p>${tun}
+        <p>${esc(h.text)}</p>${wissenHtml(h)}${tun}
         ${this._hDetailsHtml(h, hid)}
         <div class="chips h-chips">${chips}</div>
         ${zu ? "" : `<div class="knoepfe">${this._umsetzen(`den Hinweis „${h.titel}“`, `hinweis: ${hid}`, `Wenn es behoben ist, hak ihn mit ${DOMAIN}.hinweis_antwort ab (id: ${hid}, status: erledigt).`)}</div>`}
@@ -4298,6 +4301,8 @@ class PebsLogsAuswertungKarte extends HTMLElement {
       .chip.spaeter { color: var(--akzent); border-color: color-mix(in srgb, var(--akzent) 50%, transparent); }
       .chip.wieder { background: var(--akzent); color: var(--text-primary-color, #fff); border-color: var(--akzent); font-weight: 600; }
       .klein-link { font-size: 11px; }
+      .pebs-wissen { display: flex; gap: 6px; align-items: flex-start; margin: 6px 0; padding: 5px 8px; border-radius: 8px; font-size: 13px; line-height: 1.4; background: color-mix(in srgb, var(--info-color, #039be5) 10%, transparent); border: 1px solid color-mix(in srgb, var(--info-color, #039be5) 40%, transparent); }
+      .pebs-wissen ha-icon { --mdc-icon-size: 18px; flex: none; color: var(--info-color, #039be5); }
       .st-wahl { border: 1px solid var(--rand); border-radius: 10px; background: transparent; color: var(--ink2); font: inherit; font-size: 11px; padding: 0 4px; height: 20px; cursor: pointer; }
       .st-wahl option, .st-wahl optgroup { color: initial; }
       .st-wahl.st-zu_pruefen { color: ${dunkel ? "#f5c542" : "#8a6100"}; border-color: color-mix(in srgb, ${STATUS.warnung} 60%, transparent); font-weight: 600; }

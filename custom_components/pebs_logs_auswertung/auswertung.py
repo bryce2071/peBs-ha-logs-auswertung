@@ -65,7 +65,8 @@ _GEHEIM = (
 
 def leer() -> dict[str, Any]:
     return {"funde": {}, "ips": {}, "flut": {}, "starts": [], "antworten": {}, "marken": {}, "neustarts": [],
-            "stopp": {}, "versionen": {}, "zentrale": {}, "stillstand": {}}
+            "stopp": {}, "versionen": {}, "zentrale": {}, "stillstand": {},
+            "lernen": {"wissen": [], "eigene": {}}}
 
 
 def ergaenzen(daten: dict[str, Any] | None) -> dict[str, Any]:

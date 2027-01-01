@@ -26,6 +26,7 @@ from homeassistant.loader import async_get_loaded_integration
 from homeassistant.util import dt as dt_util
 
 from . import auswertung, hinweise, neustarts, quellen, stillstand, updates, zeilen, zentrale
+from . import lernen as ln
 from .ablauf import Ablauf
 from .const import (
     ABRUF_ZEIT_LANG_S,
@@ -101,6 +102,8 @@ class LogsAuswertung:
         self.umfeld = Umfeld()
         self.apps: dict[str, dict[str, Any]] = {}
         self._abmelden: list[CALLBACK_TYPE] = []
+        self.lernen = ln.Lernen(hass, DOMAIN, NAME, lambda: self.daten, lambda hid, wert: self.async_hinweis_antwort(hid, wert),
+                                lambda: self._antworten_uebernehmen(), stufen={"art": {"pruefen": "info"}})
         self._holt = False
         self._start_ab: CALLBACK_TYPE | None = None
         self._beginn = time.time()
@@ -155,6 +158,7 @@ class LogsAuswertung:
 
     async def async_start(self) -> None:
         self.daten = auswertung.ergaenzen(await self.speicher.async_load())
+        self._abmelden.append(self.lernen.start())
         zentrale.ergaenzen(self.daten["zentrale"])
         merker = self.hass.data.setdefault(DOMAIN, {})
         jetzt = time.time()
@@ -656,6 +660,8 @@ class LogsAuswertung:
                                                " Betrifft: " + ", ".join(ohne) + "."))
         liste.sort(key=lambda h: auswertung.STUFE_RANG.get(h["art"], 3))
         offen = hinweise.anwenden(liste, self.daten["antworten"], heute)
+        self.lernen.anwenden(liste)
+        liste.sort(key=lambda h: auswertung.STUFE_RANG.get(h["art"], 3))  # Gelerntes kann „Prüfen“ zur Info machen
         flut = auswertung.log_flut(self.daten, jetzt, self.tz)
         je_bereich: dict[str, int] = {}
         for h in liste:
@@ -723,6 +729,17 @@ class LogsAuswertung:
         await self.speicher.async_save(self.daten)
         async_dispatcher_send(self.hass, SIGNAL_NEU)
 
+    def assistent_offen(self, darf: bool = True) -> dict[str, Any]:
+        """Für „Zu entscheiden“ im peBs Assistenten (ab 1.13.0): nur die Frage, was eine unklare eigene Antwort bedeutet –
+        die Hinweise selbst bleiben in der Karte (Entscheidung des Nutzers)."""
+        return {"ok": True, "name": NAME, "gruppen": self.lernen.gruppen([]) if darf else []}
+
+    async def async_assistent_entscheiden(self, gruppe: str, eid: str, aktion: str) -> dict[str, Any]:
+        if gruppe != ln.GRUPPE:
+            return {"ok": False, "fehler": f"Unbekannter Bereich „{gruppe}“."}
+        return await self.lernen.entscheiden(eid, aktion)
+
+    @ln.lernend
     async def async_hinweis_antwort(self, hid: str, status: str, spaeter: str | None = None) -> dict[str, Any]:
         """Dienst ``hinweis_antwort``: Zustand eines Hinweises setzen (wie „Zu tun“ im peBs Assistenten); „offen“
         nimmt die Antwort zurück. Antwort {ok, id, status, spaeter, text, vorher} – vorher für „Rückgängig“."""
@@ -774,6 +791,7 @@ class LogsAuswertung:
             jetzt = time.time()
             for g in geaendert:
                 auswertung.beantwortet(self.daten, g["id"], jetzt)
+                self.lernen.zurueck(g["id"], g["alt"])
             await self._antworten_uebernehmen()
             for g in geaendert:
                 self._verbund_melden_spaeter(g["id"], g["alt"])

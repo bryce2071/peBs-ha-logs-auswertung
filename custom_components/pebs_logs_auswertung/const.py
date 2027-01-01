@@ -4,7 +4,7 @@ from __future__ import annotations
 
 DOMAIN = "pebs_logs_auswertung"
 NAME = "peBs Logs-Auswertung"
-VERSION = "1.12.0"
+VERSION = "1.13.0"
 REPO = "https://github.com/bryce2071/peBs-ha-logs-auswertung"
 
 # Karte (wird von der Integration ausgeliefert und auf allen Dashboards geladen)
@@ -55,4 +55,6 @@ DIENST_DIAGNOSE = "diagnose"
 DIENST_HINWEIS_ANTWORT = "hinweis_antwort"
 DIENST_HINWEISE_ANTWORT = "hinweise_antwort"
 DIENST_EINTRAG_ERLEDIGT = "eintrag_erledigt"
+DIENST_ASSISTENT_OFFEN = "assistent_offen"  # für „Zu entscheiden“ im peBs Assistenten (lernen.py)
+DIENST_ASSISTENT_ENTSCHEIDEN = "assistent_entscheiden"
 DIENST_NEUSTART = "neustart"
