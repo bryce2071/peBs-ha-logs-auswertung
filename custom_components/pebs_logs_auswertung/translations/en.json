@@ -57,7 +57,8 @@
         "erledigt": "done",
         "hat_sich_erledigt": "nothing to do",
         "abgelehnt": "no – I will not do this",
-        "ignoriert": "ignored"
+        "ignoriert": "ignored",
+        "falsch": "not true"
       }
     },
     "neustart_aktion": {

@@ -58,11 +58,11 @@ def _datum(wert: Any) -> str:
 
 SCHEMA_HINWEIS_ANTWORT = vol.Schema({
     vol.Required("id"): vol.All(cv.string, vol.Length(min=1, max=160)),
-    vol.Required("status"): vol.In([*HINWEIS_STATUS, "spaeter", *HINWEIS_ALIAS]),
+    vol.Required("status"): vol.Any(vol.In([*HINWEIS_STATUS, "spaeter", *HINWEIS_ALIAS]), vol.Match(r"^eigen:\S.{0,79}$")),
     vol.Optional("spaeter"): vol.Any(None, "", _datum),
 })
 _HINWEIS_ID = vol.All(cv.string, vol.Length(min=1, max=160))
-_HINWEIS_STATUS = vol.In([*HINWEIS_STATUS, "spaeter", *HINWEIS_ALIAS])
+_HINWEIS_STATUS = vol.Any(vol.In([*HINWEIS_STATUS, "spaeter", *HINWEIS_ALIAS]), vol.Match(r"^eigen:\S.{0,79}$"))
 # Mehrere Hinweise auf einmal: ids + status (alle gleich) oder eintraege (je Hinweis eigener Zustand, für „Rückgängig“)
 SCHEMA_HINWEISE_ANTWORT = vol.Schema({
     vol.Optional("ids", default=list): vol.All(cv.ensure_list, vol.Length(max=HINWEISE_MAX), [_HINWEIS_ID]),

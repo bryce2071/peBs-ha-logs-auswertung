@@ -57,7 +57,8 @@
         "erledigt": "erledigt",
         "hat_sich_erledigt": "nichts zu tun",
         "abgelehnt": "nein – mache ich nicht",
-        "ignoriert": "ignoriert"
+        "ignoriert": "ignoriert",
+        "falsch": "stimmt nicht"
       }
     },
     "neustart_aktion": {
