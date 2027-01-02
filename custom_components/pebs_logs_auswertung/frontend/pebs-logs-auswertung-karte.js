@@ -4,7 +4,7 @@
  * und Namen), Änderungen über die Dienste der Integration. Diagramme: eigenes SVG mit Tooltip und Tabellenansicht.
  * Optionen: tab (Start-Reiter: hinweise, sicherheit, tempo, neustarts, flut), titel.
  */
-const VERSION = "1.14.1";
+const VERSION = "1.14.2";
 const DOMAIN = "pebs_logs_auswertung";
 const HERKUNFT = "peBs Logs-Auswertung";
 const STATUS_SENSOR = "sensor.pebs_logs_status";
@@ -1196,6 +1196,49 @@ PebsAuswahl.CSS = `
   button.pebs-aw-zeile[disabled] { opacity:.5; cursor:default; }
   .pebs-aw-gruppe { font-size:.72rem; letter-spacing:.04em; text-transform:uppercase; color:var(--secondary-text-color, #727272); padding:8px 8px 3px; }
 `;
+
+// ------------------------------------------------------------------ Reiterleiste halten (gleich in allen peBs-Karten damit)
+// Passt die Reiterleiste nicht ganz ins Bild, rollt sie waagerecht. Zeichnet die Karte alles neu, ist die Leiste ein neues
+// Element und stünde wieder am Anfang – der gerade angetippte Reiter wäre nicht mehr zu sehen. Der Baustein merkt sich, wie
+// weit sie gerollt ist, und setzt das vor dem nächsten Bild wieder ein. Nach einem Wechsel des Reiters (auch durch einen
+// Sprung) rollt er nur so weit, dass der gewählte ganz zu sehen ist.
+// Einbinden: PebsReiter.anbinden(this.shadowRoot) direkt nach attachShadow; mehrfaches Anbinden schadet nicht.
+const PebsReiter = {
+  gebunden: new WeakSet(),
+
+  anbinden(wurzel, auswahl = ".tabs") {
+    if (!wurzel || PebsReiter.gebunden.has(wurzel) || typeof MutationObserver === "undefined" || typeof wurzel.addEventListener !== "function") return;
+    PebsReiter.gebunden.add(wurzel);
+    let leiste = null; // die Leiste, die gerade im Bild ist
+    let links = 0; // wie weit sie gerollt ist
+    let reiter = ""; // der gewählte Reiter
+    let bild = 0;
+    const halten = (nochmal = true) => {
+      const l = wurzel.querySelector(auswahl);
+      if (!l) return;
+      const an = l.querySelector('.an, .aktiv, [aria-selected="true"]');
+      const name = an ? an.dataset.tab || an.dataset.wert || an.dataset.aktion || an.textContent : "";
+      if (l === leiste && name === reiter) return;
+      if (!l.clientWidth) { // ha-card zeigt ihren Inhalt erst im nächsten Schritt
+        if (nochmal && !bild) bild = requestAnimationFrame(() => { bild = 0; halten(false); });
+        return;
+      }
+      if (l !== leiste) { leiste = l; l.scrollLeft = links; }
+      if (name !== reiter) {
+        reiter = name;
+        const r = l.getBoundingClientRect(), a = an?.getBoundingClientRect();
+        if (a && a.left < r.left + 12) l.scrollLeft -= r.left + 12 - a.left;
+        else if (a && a.right > r.right - 12) l.scrollLeft += a.right - r.right + 12;
+      }
+      links = l.scrollLeft;
+    };
+    try {
+      wurzel.addEventListener("scroll", (ev) => { if (ev.target === leiste) links = leiste.scrollLeft; }, { passive: true, capture: true });
+      new MutationObserver(() => halten()).observe(wurzel, { childList: true, subtree: true });
+    } catch (_e) { /* Tests ohne echtes DOM: ohne Halt */ }
+  },
+};
+// ------------------------------------------------------------------ Ende „Reiterleiste halten“
 
 // ------------------------------------------------------------------ ✕ zum Leeren (gleich in allen peBs-Karten)
 // Jedes Eingabe- und Suchfeld (Text, Zahl, Suche, E-Mail, Telefon, Passwort, mehrzeilig) zeigt rechts ein ✕, sobald etwas
@@ -3476,6 +3519,7 @@ class PebsLogsAuswertungKarte extends HTMLElement {
     PebsPosition.anbinden(this.shadowRoot);
     this._mk = new PebsMarkieren(this.shadowRoot, { tips: ".tooltip" });
     PebsLeeren.anbinden(this.shadowRoot);
+    PebsReiter.anbinden(this.shadowRoot); // Reiterleiste bleibt beim Neuzeichnen, wo sie ist
     PebsAuswahl.anbinden(this.shadowRoot, "select.st-wahl"); // Zustand als helles Feld mit Liste
     PebsAktualisieren.anbinden(this.shadowRoot); // animierter Aktualisieren-Knopf
     PebsKlappen.anbinden(this.shadowRoot);
@@ -3737,7 +3781,7 @@ class PebsLogsAuswertungKarte extends HTMLElement {
       "<b>„Stimmt nicht“ und eigene Antworten (neu in 1.12):</b> In der Auswahl „Zustand“ gibt es unter „abschließen“ jetzt <b>stimmt nicht</b> – für Hinweise, die falsch sind. Der Hinweis ist damit abgeschlossen, ohne dass etwas zu tun war; schreib in die Notiz, was wirklich war. Über das Suchfeld der Liste („Suchen oder neu …“) kannst du auch eine <b>eigene Antwort</b> eintippen, z. B. „ist längst bezahlt“: Die Integration liest daraus den passenden Zustand (erledigt, stimmt nicht, später …); erkennt sie nichts, steht der Hinweis auf „zu klären“ und zeigt deinen Text. Eigene Antworten stehen danach unter „eigene Antworten“ in der Liste, solange ein Hinweis sie trägt. Im Persönlichen Assistenten steht dafür unter „Anders beantworten …“ der Zustand „stimmt nicht“ und das Feld „Eigene Antwort“. Gespeichert bleibt eine Antwort so lange wie der Hinweis selbst.",
       "<b>Zustand als helles Feld mit Liste (neu in 1.11):</b> Der Zustand eines Eintrags ist kein Auswahlfeld des Geräts mehr, sondern ein helles Feld mit dem jetzigen Zustand und einem Pfeil – so wie „Gerätekategorie“ in der Geräteverwaltung und „Stand“ in der Hausanalyse. Antippen klappt direkt darunter die Liste auf: der jetzige Zustand ist blau hinterlegt, oben grenzt ein Suchfeld die Liste ein (die Tastatur geht erst auf, wenn du hineintippst). Eine Zeile antippen speichert sofort wie bisher; noch einmal aufs Feld tippen klappt die Liste ohne Änderung zu.",
       "<b>Markieren und kopieren:</b> Texte und Zahlen lange antippen (Handy, Tablet) oder mit der Maus ziehen bzw. doppelt klicken – dann wie gewohnt kopieren. Solange etwas markiert ist, zeichnet sich die Karte nicht neu, damit die Markierung bleibt; danach holt sie es nach.",
-      "<b>Ansicht bleibt stehen:</b> Was du antippst, bleibt an seiner Stelle auf dem Bildschirm – auch wenn die Karte neu zeichnet oder kurz lädt. Aufgeklapptes rollt nur so weit ins Bild, dass sein Anfang zu sehen ist.",
+      "<b>Ansicht bleibt stehen:</b> Was du antippst, bleibt an seiner Stelle auf dem Bildschirm – auch wenn die Karte neu zeichnet oder kurz lädt. Aufgeklapptes rollt nur so weit ins Bild, dass sein Anfang zu sehen ist. <b>Neu in 1.14.2:</b> Passt die Leiste mit den Reitern nicht ganz ins Bild, bleibt auch sie, wo du sie hingeschoben hast – vorher sprang sie beim Antippen an den Anfang zurück.",
       "<b>Volle Breite:</b> Die Karte nutzt immer die ganze Breite des Fensters – am Handy, am Tablet und am Rechner.",
       "<b>✕ zum Leeren:</b> Im Textfeld von „Claude fragen“ bzw. „Antworten“ steht oben rechts ein ✕, sobald etwas drinsteht und du darin schreibst (am Rechner auch beim Darüberfahren). Ein Tipp darauf leert das Feld, Strg+Z holt den Text gleich danach zurück.",
     ]);
