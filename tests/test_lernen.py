@@ -93,6 +93,7 @@ def test_unklare_antwort_wird_gefragt_und_gelernt():
     assert "kenne ich noch nicht" in r["text"] and k.daten["antworten"]["a"]["status"] == "zu_klaeren"
     g = k.lernen.gruppen([{"key": "h", "eintraege": []}])[-1]
     assert g["key"] == L.GRUPPE and "Blaue Mappe" in g["eintraege"][0]["titel"] and "Rechnung" in g["eintraege"][0]["hinweis"]
+    assert g["eintraege"][0]["details"][0]["titel"] == "Rechnung fehlt noch"  # worum es ging, steht dabei
     assert not lauf(k.lernen.entscheiden("antwort:blaue mappe", "quatsch"))["ok"]
     r = lauf(k.lernen.entscheiden("antwort:blaue mappe", "erledigt"))
     assert r["ok"] and "1 Eintrag" in r["text"] and k.daten["antworten"]["a"]["status"] == "erledigt"

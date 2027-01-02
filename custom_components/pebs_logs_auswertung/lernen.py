@@ -222,7 +222,8 @@ class Lernen:
         aus: dict[str, dict[str, Any]] = {}
         for w in self.lern["wissen"]:
             if unklar(w.get("eigen")):
-                e = aus.setdefault(schluessel(w["eigen"]), {"text": w["eigen"], "zeit": w.get("zeit") or "", "bei": []})
+                e = aus.setdefault(schluessel(w["eigen"]), {"text": w["eigen"], "zeit": w.get("zeit") or "", "bei": [], "belege": []})
+                e["belege"].append(w)
                 if w.get("titel") and w["titel"] not in e["bei"]:
                     e["bei"].append(w["titel"])
         return list(aus.values())
@@ -234,7 +235,14 @@ class Lernen:
             for e in g.get("eintraege") or []:
                 if s := saetze.get(str(e.get("id"))):
                     e["hinweis"] = "\n".join(x for x in (e.get("hinweis"), s) if x)
+        texte = {str(h.get("id")): str(h.get("text") or "") for h in liste or []}
         fragen = [{
+            # jede Frage bringt mit, worum es geht (Regel vom 2.1.2027): die Hinweise, bei denen so geantwortet wurde
+            "details_titel": "Hier hast du so geantwortet",
+            "details": [{"id": f"bei:{i}", "datum": str(w.get("zeit") or "")[:10], "titel": w.get("titel") or str(w.get("id") or ""),
+                         "text": "\n".join(x for x in (texte.get(str(w.get("id")), ""),
+                                                       f"Deine Notiz: {w['notiz']}" if w.get("notiz") else "") if x)}
+                        for i, w in enumerate(u["belege"][-8:])],
             "id": "antwort:" + schluessel(u["text"]), "datum": u["zeit"][:10],
             "titel": f"Was bedeutet deine Antwort „{u['text']}“?", "unter": f"Neue eigene Antwort in {self.name}",
             "hinweis": "Diese Antwort lässt sich keinem Zustand zuordnen. Wähle, was sie ab jetzt bedeutet – das gilt dann "
