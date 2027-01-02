@@ -82,8 +82,9 @@ Durchsucht die Logs von Home Assistant nach Angriffsversuchen, Bremsen, Blockade
 - Anlass (29.12.2026): Der Nutzer arbeitet in mehreren Chats gleichzeitig, jeder startete Home Assistant selbst neu –
   261-mal in 15 Tagen, 173-mal keine 30 Minuten nach dem vorigen.
 - **So arbeitet jeder Chat:** Vor einer Installation `neustart` mit `aktion: arbeite` (chat, was), danach
-  `aktion: wunsch` (chat = Thema des Chats, was = Integration und Version). Dann dem Nutzer sagen, dass der Neustart
-  eingetragen ist. **Nie selbst neu starten** (auch nicht über `ha_restart`). Erst wenn der Nutzer im Chat „neu
+  `aktion: wunsch` (chat = Thema des Chats, was = Integration und Version). Den Nutzer
+  nicht zum Neustart auffordern und ihn nicht in seine To-Dos schreiben – er startet nach Gefühl neu (sein Wunsch vom
+  2.1.2027). **Nie selbst neu starten** (auch nicht über `ha_restart`). Erst wenn der Nutzer im Chat „neu
   starten“ sagt: `aktion: ausfuehren`; `trotzdem: true` nur, wenn er auch das will. Er kann auch selbst in der Karte
   tippen. Nach dem Start `aktion: stand` → `letzter` (`nicht_da`, `erledigt`, `endgueltig`).
 - Auf Update und Backup wird immer gewartet, auf „arbeite noch“ (läuft nach höchstens 120 Minuten ab) nur ohne `trotzdem`.
